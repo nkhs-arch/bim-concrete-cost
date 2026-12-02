@@ -694,7 +694,7 @@ for (const [off, base, main] of [[-20, 3, 0], [-8, 4, 1], [4, 3, 1], [16, 5, 0],
   const toData3 = v => [v.x + OX, v.z + OY, v.y];
   if (flowRise) { const [x, y, z] = toData3(flowRise); label('迎風面<br><small>氣流被抬升</small>', x, y, z, 'flow', ['flow']); }
   if (flowTop) { const [x, y, z] = toData3(flowTop); label('越過屋頂', x, y, z, 'flow', ['flow']); }
-  label('背風面退台綠化<br><small>風速降低・靜坐等級</small>', -6, 34, LV['2F'], 'flow calm', ['flow']);
+  label('背風面退台綠化<br><small>風速降低・靜坐等級</small>', -3, 30, LV['3F'] + 1, 'flow calm', ['flow']);
   const [ux, uy] = toData3(CEN.clone().addScaledVector(WD, -70)); label('東北風 NE 45°', ux, uy, 6, 'flow', ['flow']);
 }
 function stepWind(dt) {
