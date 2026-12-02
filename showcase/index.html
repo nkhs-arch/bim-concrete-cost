@@ -587,7 +587,7 @@ label('建築外框 60 × 30 m', 30, 15, 1.5, 'big', ['site', 'nomass']);
 label('<b>第一量體</b>4 層方盒<br><small>7,200 m² · 約 5,000 萬</small>', 30 - 2 * GAP, 15, 22, 'big', ['cmp']);
 label('<b>第二量體 A</b>南向退台<br><small>6,300 m² · 約 5,000 萬</small>', 30 - GAP, 15, 26, 'big', ['cmp']);
 label('<b>第三量體 G3</b>L 形退台 ✓<br><small>5,850 m² · 約 4,610 萬</small>', 30, 15, 24, 'big win', ['cmp']);
-label('屋頂花園', 6, 20, LV['3F'] + 2.5, '', ['green']);
+label('退台綠化', 6, 20, LV['3F'] + 2.5, '', ['green']);
 label('退台綠化', 15, 7, LV['4F'] + 2.5, '', ['green']);
 label('FRC 兩層高', 45, 7.5, LV['4F'] + 1, '', ['frc']);
 label('屋頂光電', 40, 6, H + 2, '', ['pv']);
@@ -694,7 +694,7 @@ for (const [off, base, main] of [[-20, 3, 0], [-8, 4, 1], [4, 3, 1], [16, 5, 0],
   const toData3 = v => [v.x + OX, v.z + OY, v.y];
   if (flowRise) { const [x, y, z] = toData3(flowRise); label('迎風面<br><small>氣流被抬升</small>', x, y, z, 'flow', ['flow']); }
   if (flowTop) { const [x, y, z] = toData3(flowTop); label('越過屋頂', x, y, z, 'flow', ['flow']); }
-  label('背風面花園<br><small>風速降低・靜坐等級</small>', -6, 34, LV['2F'], 'flow calm', ['flow']);
+  label('背風面退台綠化<br><small>風速降低・靜坐等級</small>', -6, 34, LV['2F'], 'flow calm', ['flow']);
   const [ux, uy] = toData3(CEN.clone().addScaledVector(WD, -70)); label('東北風 NE 45°', ux, uy, 6, 'flow', ['flow']);
 }
 function stepWind(dt) {
@@ -831,8 +831,8 @@ const CH = [
 
   { k: '冬至日照', cam: [-85, 55, 420, 0, 4, 0], sets: ['green'], sunAnim: -23.44, html: () => `
     ${eb(4, '日照分析｜冬至 12/21')}
-    <h2>冬至：<br>花園還有 5～7 小時陽光</h2>
-    <p class="lead">冬天太陽低，南側第四工廠的影子拉長。G3 把<em>花園放在西南角、屋頂退台朝南</em>，冬至 +10 m 的屋頂花園仍有 5～7 小時日照，座位放西半部。<span class="timechip" id="clock">--:--</span></p>
+    <h2>冬至：<br>退台綠化還有 5～7 小時陽光</h2>
+    <p class="lead">冬天太陽低，南側第四工廠的影子拉長。G3 把<em>退台綠化放在西南角、朝南</em>，冬至 +10 m 的退台綠化仍有 5～7 小時日照，座位放西半部。<span class="timechip" id="clock">--:--</span></p>
     <div class="rule"></div>
     <div class="figs one">${fig('sun-winter', 'Forma 日照時數｜冬至（無量體）')}</div>
     <p class="note">資料來源：Autodesk Forma 日照分析（2026-10-31）；三維陰影依太陽位置公式即時計算。</p>` },
@@ -847,8 +847,8 @@ const CH = [
 
   { k: '風舒適', cam: [212, 32, 190, 0, 6, 0], sets: ['green', 'flow'], wind: true, flow: true, html: () => `
     ${eb(6, '風環境｜Lawson 舒適度')}
-    <h2>L 形擋風，<br>花園在背風面</h2>
-    <p class="lead">G3 把 FRC 機器人場地放在東北角、做成兩層高的 L 形，擋住北側與東側的風，西南角的花園與退台達到<em>「靜坐／站立」等級</em>，不用另外加擋風屏。</p>
+    <h2>L 形擋風，<br>退台綠化在背風面</h2>
+    <p class="lead">G3 把 FRC 機器人場地放在東北角、做成兩層高的 L 形，擋住北側與東側的風，西南角的兩層退台綠化達到<em>「靜坐／站立」等級</em>，不用另外加擋風屏。</p>
     <div class="rule"></div>
     <div class="stats">${stat('79 / 20 / 1', '%', '地面風（Lawson 嚴格）各等級占比')}${stat('0', '座', '需要的擋風屏', true)}</div>
     <div class="figs one" style="margin-top:18px">${fig('wind-lawson', 'Forma 風舒適度 Lawson（無量體）')}</div>
