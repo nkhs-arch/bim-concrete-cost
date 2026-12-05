@@ -351,27 +351,34 @@
                 <div class="flex flex-wrap gap-2 items-center justify-between mb-4">
                     <div>
                         <h3 class="text-sm font-semibold text-white flex items-center">
-                            <i class="fa-solid fa-chart-column mr-2 text-emerald-400"></i>跨版本算量與混凝土成本比較
+                            <i id="trend-icon" class="fa-solid fa-stairs mr-2 text-emerald-400"></i><span id="trend-title">階段成本（依施工順序：基礎 → 各樓層 → 屋頂）</span>
                         </h3>
-                        <p class="text-xs text-slate-400">各版本皆以最新單價計算，方便公平比較；只算混凝土（V1 沒有鋼筋資料）</p>
+                        <p class="text-xs text-slate-400" id="trend-desc">目前模型每一階段的成本與累計；項目依下方「計算成果與分區」的勾選</p>
                     </div>
-                    <div class="flex items-center space-x-1 bg-dark-bg p-1 rounded-lg border border-dark-border" id="version-buttons"></div>
+                    <div class="flex items-center gap-2">
+                        <div class="flex items-center space-x-1 bg-dark-bg p-1 rounded-lg border border-dark-border text-xs" id="trend-tabs">
+                            <button data-trend="stage" class="px-2.5 py-1 rounded transition">階段成本</button>
+                            <button data-trend="version" class="px-2.5 py-1 rounded transition">版本比較</button>
+                        </div>
+                        <div class="flex items-center space-x-1 bg-dark-bg p-1 rounded-lg border border-dark-border" id="version-buttons"></div>
+                    </div>
                 </div>
 
-                <div class="relative h-64">
+                <div class="relative h-64" id="stage-box">
+                    <canvas id="stageChart"></canvas>
+                    <div id="stage-empty" class="hidden absolute inset-0 flex items-center justify-center text-xs text-slate-500 text-center px-6"></div>
+                </div>
+                <div class="relative h-64 hidden" id="version-box">
                     <canvas id="versionTrendChart"></canvas>
                 </div>
                 <div class="flex justify-between text-[11px] font-mono mt-1">
-                    <span class="text-cyan-400">體積 (m³)</span>
-                    <span class="text-amber-400">混凝土金額 (萬元)</span>
+                    <span class="text-cyan-400" id="trend-axis-left">各階段成本 (萬元)</span>
+                    <span class="text-amber-400" id="trend-axis-right">累計成本 (萬元)</span>
                 </div>
 
-                <div class="mt-4 pt-3 border-t border-dark-border flex items-center justify-between text-xs text-slate-400">
-                    <div class="flex items-center space-x-4">
-                        <span class="flex items-center"><span class="w-3 h-3 bg-cyan-500 rounded mr-1.5"></span> 混凝土體積 (m³)</span>
-                        <span class="flex items-center"><span class="w-3 h-3 bg-amber-500 rounded mr-1.5"></span> 混凝土造價 (NT$)</span>
-                    </div>
-                    <span class="font-mono text-[11px] text-slate-400"><i class="fa-solid fa-circle-info mr-1"></i>點版本按鈕切換明細</span>
+                <div class="mt-4 pt-3 border-t border-dark-border flex flex-wrap gap-2 items-center justify-between text-xs text-slate-400">
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1" id="trend-legend"></div>
+                    <span class="font-mono text-[11px] text-slate-400" id="trend-hint"></span>
                 </div>
             </div>
         </div>
@@ -614,7 +621,7 @@
 
         const TAG_COLORS = { INFO: 'text-blue-400', TAKEOFF: 'text-amber-400', MODEL: 'text-cyan-400', PRICE: 'text-purple-400', CARBON: 'text-emerald-400', REBAR: 'text-orange-400', WARN: 'text-rose-400', CERT: 'text-amber-400', SUCCESS: 'text-emerald-400' };
 
-        let data, volumePieChart, versionTrendChart, costHistoryChart, carbonVersionChart;
+        let data, volumePieChart, versionTrendChart, costHistoryChart, carbonVersionChart, stageChart;
 
         const nt = n => 'NT$ ' + Math.round(n).toLocaleString('en-US');
         const signed = (n, fmt) => (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n));
@@ -660,6 +667,7 @@
             // 等字型載入完再畫圖，否則圖表用預設字型量寬度，換字型後刻度會壓到軸標題
             await document.fonts.ready;
             initCharts();
+            renderTrend();
             renderVersionButtons();
             showVersion(data.versions.length - 1);
             renderRebar();
@@ -699,7 +707,8 @@
         }
 
         function initCharts() {
-            [volumePieChart, versionTrendChart, costHistoryChart].forEach(c => c && c.destroy());
+            [volumePieChart, versionTrendChart, costHistoryChart, stageChart].forEach(c => c && c.destroy());
+            stageChart = null;
             Chart.defaults.color = '#9ca3af';
             Chart.defaults.font.family = 'JetBrains Mono';
 
@@ -1093,7 +1102,7 @@
             category: ['計量類型', '算量類型', '類別', '構件類別', '计量类型', '算量类型', '类别', '构件类别', 'Takeoff type', 'Category', 'Classification'],
             spec: ['材質', '結構材料', '規格', '材料', '材质', '规格', 'Material', 'Structural Material'],
             volume: ['體積 (M3)', '體積', '體積(m3)', '體積 (m³)', '体积 (M3)', '体积', '体积(m3)', 'Volume (M3)', 'Volume'],
-            count: ['個數', '个数', 'Count'],
+            count: ['個數', '个数', '數量', '数量', 'Count', 'Quantity'],
             item: ['行項名稱', '行項目名稱', '行项名称', '行项目名称', 'Item name'],
             type: ['類型', '族群與類型', '类型', '族与类型', 'Type', 'Family and Type'],
             level: ['樓層', '參考樓層', '基準樓層', '位置', '楼层', '标高', 'Level', 'Reference Level', 'Base Level'],
@@ -2199,6 +2208,7 @@
         function rerender() {
             renderHeader();
             initCharts();
+            renderTrend();
             renderVersionButtons();
             showVersion(data.versions.length - 1);
             renderRebar();
@@ -2307,8 +2317,12 @@
             } catch { return null; }
         }
 
+        // 樓層排序依施工順序：筏基／基礎 → 地下室 → 1F、2F… → 屋頂
         const levelSort = (a, b) => {
-            const n = x => { const m = String(x).match(/B(\d+)|(\d+)|R/i); return !m ? 999 : m[1] ? -m[1] : m[2] ? +m[2] : 500; };
+            const n = x => {
+                if (FOUNDATION_LEVEL.test(String(x))) return -1000;
+                const m = String(x).match(/B(\d+)|(\d+)|R/i); return !m ? 999 : m[1] ? -m[1] : m[2] ? +m[2] : 500;
+            };
             return n(a) - n(b) || String(a).localeCompare(String(b));
         };
 
@@ -2364,12 +2378,94 @@
             return { rows, missingRatio, fwEst, brickHalf, hasRebar: !!rb && lines.some(l => l.type), hasBrick: rows.some(r => r.brickM2 > 0) };
         }
 
+        // ---------- 階段成本 / 版本比較（上方圖表二選一） ----------
+        const TREND_KEY = 'bim-trend';
+        const STAGE_PARTS = [
+            { key: 'concrete', label: '混凝土', field: 'concrete', color: 'rgba(6, 182, 212, 0.7)' },
+            { key: 'rebar', label: '鋼筋', field: 'rebarCost', color: 'rgba(249, 115, 22, 0.7)' },
+            { key: 'formwork', label: '模板', field: 'fwCost', color: 'rgba(56, 189, 248, 0.55)' },
+            { key: 'brick', label: '磚', field: 'brickCost', color: 'rgba(244, 63, 94, 0.6)' },
+        ];
+        const trendMode = () => { try { return localStorage.getItem(TREND_KEY) === 'version' ? 'version' : 'stage'; } catch { return 'stage'; } };
+        let stageInfo = null;
+
+        function renderTrend() {
+            const mode = trendMode();
+            document.querySelectorAll('#trend-tabs [data-trend]').forEach(b => {
+                const on = b.dataset.trend === mode;
+                b.className = 'px-2.5 py-1 rounded transition ' + (on ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white');
+            });
+            document.getElementById('stage-box').classList.toggle('hidden', mode !== 'stage');
+            document.getElementById('version-box').classList.toggle('hidden', mode !== 'version');
+            const set = (id, v) => { document.getElementById(id).innerHTML = v; };
+            const sw = (color, label) => `<span class="flex items-center"><span class="w-3 h-3 rounded mr-1.5" style="background:${color}"></span>${label}</span>`;
+            if (mode === 'version') {
+                document.getElementById('trend-icon').className = 'fa-solid fa-chart-column mr-2 text-emerald-400';
+                set('trend-title', '跨版本算量與混凝土成本比較');
+                set('trend-desc', '同一棟有兩個以上方案或改版時使用；各版本皆以最新單價計算，只算混凝土');
+                set('trend-axis-left', '體積 (m³)'); set('trend-axis-right', '混凝土金額 (萬元)');
+                set('trend-legend', sw('#06b6d4', '混凝土體積 (m³)') + sw('#f59e0b', '混凝土造價 (NT$)'));
+                set('trend-hint', '<i class="fa-solid fa-circle-info mr-1"></i>點版本按鈕切換明細');
+                return;
+            }
+            document.getElementById('trend-icon').className = 'fa-solid fa-stairs mr-2 text-emerald-400';
+            set('trend-title', '階段成本（依施工順序：基礎 → 各樓層 → 屋頂）');
+            set('trend-desc', `${stageInfo?.version ? `目前模型 ${stageInfo.version} ` : ''}每一階段的成本與累計；項目依下方「計算成果與分區」的勾選`);
+            set('trend-axis-left', '各階段成本 (萬元)'); set('trend-axis-right', '累計成本 (萬元)');
+            set('trend-legend', (stageInfo?.parts || []).map(p => sw(p.color, p.label)).join('') + (stageInfo?.parts?.length ? sw('#f59e0b', '累計') : ''));
+            set('trend-hint', stageInfo?.total ? `合計 ${nt(stageInfo.total)}` : '');
+        }
+
+        function renderStageChart(rows, show = {}, version) {
+            const empty = document.getElementById('stage-empty');
+            const parts = rows ? STAGE_PARTS.filter(p => show[p.key]) : [];
+            const usable = !!(rows && rows.length && parts.length && !(rows.length === 1 && rows[0].label === '未分區'));
+            stageInfo = usable ? { parts, version, total: rows.reduce((t, r) => t + parts.reduce((s, p) => s + r[p.field], 0), 0) } : { parts: [], version };
+            if (stageChart) { stageChart.destroy(); stageChart = null; }
+            empty.classList.toggle('hidden', usable);
+            if (!usable) {
+                empty.innerText = !rows ? '這個模型沒有逐列明細，無法分階段。'
+                    : !parts.length ? '下方「計算成果與分區」沒有勾選任何成本項目。'
+                    : '檔案沒有樓層資料，無法分階段（Revit 明細表加上「基準樓層」或「參考樓層」欄即可）。';
+                renderTrend();
+                return;
+            }
+            let acc = 0;
+            const cumulative = rows.map(r => (acc += parts.reduce((s, p) => s + r[p.field], 0)));
+            stageChart = new Chart(document.getElementById('stageChart'), {
+                type: 'bar',
+                data: {
+                    labels: rows.map(r => r.label),
+                    datasets: [
+                        ...parts.map(p => ({ label: p.label, data: rows.map(r => r[p.field]), backgroundColor: p.color, stack: 's', yAxisID: 'y', order: 1 })),
+                        // order 較小的畫在上層，折線才不會被長條蓋住
+                        { label: '累計', data: cumulative, type: 'line', borderColor: '#f59e0b', backgroundColor: '#f59e0b', borderWidth: 2, pointRadius: 4, yAxisID: 'y1', order: 0 },
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    scales: {
+                        x: { stacked: true, grid: { color: '#1f2937' } },
+                        y: { stacked: true, position: 'left', grid: { color: '#1f2937' }, ticks: { color: '#06b6d4', callback: v => (v / 10000).toLocaleString() } },
+                        y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: { color: '#f59e0b', callback: v => (v / 10000).toLocaleString() } }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { callbacks: {
+                            label: c => ` ${c.dataset.label}: ${nt(c.raw)}`,
+                            footer: items => { const i = items[0].dataIndex; return `本階段合計 ${nt(cumulative[i] - (i ? cumulative[i - 1] : 0))}`; } } }
+                    }
+                }
+            });
+            renderTrend();
+        }
+
         function renderZones() {
             const box = document.getElementById('zone-section');
             const outputs = readOutputs();
             document.body.classList.toggle('hide-out-rebar', !outputs.rebar);
             document.body.classList.toggle('hide-out-carbon', !outputs.carbon);
-            if (!zoneLines || !zoneLines.length || !zoneCalc) { box.classList.add('hidden'); zoneExtra = null; renderCostKpi(); return; }
+            if (!zoneLines || !zoneLines.length || !zoneCalc) { box.classList.add('hidden'); zoneExtra = null; renderCostKpi(); renderStageChart(null); return; }
             box.classList.remove('hidden');
 
             document.getElementById('zone-outputs').innerHTML = OUTPUTS.map(o => o.soon
@@ -2422,6 +2518,8 @@
 
             const latest = data.versions[data.versions.length - 1];
             document.getElementById('zone-model').innerText = `以目前模型 ${latest.version} 計算。`;
+            renderStageChart(group === 'level' ? rows : computeZones(zoneLines, zoneCalc, 'level').rows,
+                { concrete: outputs.concrete, rebar: showRebar, formwork: showFw, brick: showBrick }, latest.version);
             const notes = [];
             if (!zoneRates && (outputs.formwork || outputs.brick)) notes.push('讀不到 data/rates.json，模板與磚無法計算。');
             if (group.startsWith('level') && rows.some(r => r.label.startsWith('未分區'))) notes.push('「未分區」是檔案裡沒有樓層／位置資料的構件；Takeoff 匯出時可在計量套件加上「位置」或「樓層」。');
@@ -2444,6 +2542,14 @@
         }
 
         function setupZones() {
+            document.getElementById('trend-tabs').addEventListener('click', e => {
+                const m = e.target.closest('[data-trend]')?.dataset.trend;
+                if (!m) return;
+                saveLocal(TREND_KEY, m);
+                renderTrend();
+                if (m === 'version') versionTrendChart?.resize();
+                else stageChart?.resize();
+            });
             document.getElementById('zone-outputs').addEventListener('change', e => {
                 const k = e.target.dataset.out;
                 if (!k) return;

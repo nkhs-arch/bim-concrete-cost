@@ -231,7 +231,6 @@ const fmt = (n, d = 0) => Number(n).toLocaleString('zh-TW', { minimumFractionDig
 const wan = n => fmt(n / 1e4, 1);
 // 成本資料（data.json；讀不到時用 2026-11-26 的數字）
 const V = D ? D.versions[D.versions.length - 1] : { version: 'V2', total_volume: 4326.77, cost_at_current_price: 14036042, carbon_tco2e: 1462.4, elements: { floors: { volume: 2117.16 }, columns: { volume: 660.13 }, beams: { volume: 1549.48 } } };
-const VERS = D ? D.versions : [{ version: 'V1', total_volume: 4463.52, cost_at_current_price: 14479659, carbon_tco2e: 1508.7 }, V];
 const R = D ? D.rebar : { gross_weight_t: 591.9, price: 20202, cost: 11957321, total_cost: 25993363, carbon: { tco2e: 493.6, factor: 0.834 } };
 const PRICE280 = D ? D.prices['280'] : 3244;
 const PRICE_MONTH = D ? D.price_month : '2026-10';
@@ -241,7 +240,6 @@ const CF280 = D ? D.carbon_factors['280'].factor : 338;
 // 成本數字讀成本網站上的 G3 專案（data/projects.json「選手大樓-新版」最新版本的逐列數量），
 // 跟成本網站同一套算法：混凝土 × 工程會單價、鋼筋比、模板（模型面積）、紅磚，單價依主計總處指數調整，碳排用 LEBR 係數
 const G3_PROJECT = { id: G3_PROJECT_ID, name: '選手大樓-新版' };
-const WALL_REBAR = null;   // RC 牆鋼筋比（kg/m³），給數字後鋼筋才會算牆
 const [PROJS, RATES, REBAR] = await Promise.all([
   fetch('../data/projects.json', { cache: 'no-store' }).then(r => r.json()).catch(() => null),
   fetch('../data/rates.json').then(r => r.json()).catch(() => null),
@@ -258,7 +256,11 @@ function g3Cost(lines, rates) {
     return e.series[Object.keys(e.series).sort().pop()] / e.series[base];
   };
   const fw = rates?.formwork, br = rates?.brick, slabT = fw ? fw.slab_thickness_cm / 100 : 0.15;
-  const fr = REBAR?.ratios?.floors || {};
+  // 樓板、RC 牆依厚度套最接近的鋼筋比（類型沒寫厚度時用 體積 ÷ 面積 反推）
+  const nearest = (tbl, t) => {
+    const keys = Object.keys(tbl || {}).map(k => [k, parseFloat(k)]);
+    return t && keys.length ? tbl[keys.reduce((x, y) => Math.abs(y[1] - t) < Math.abs(x[1] - t) ? y : x)[0]] : 0;
+  };
   let rebarKg = 0;
   for (const l of lines) {
     const cat = l.category || '', type = l.type || '', v = +l.volume || 0, a = +l.area || 0, n = Math.max(+l.count || 1, 1);
@@ -275,12 +277,13 @@ function g3Cost(lines, rates) {
     out.vol += v;
     const key = /樑|梁/.test(cat) ? '梁' : /柱/.test(cat) ? '柱' : /板/.test(cat) ? '樓板' : /牆/.test(cat) ? 'RC 牆' : cat;
     out.byCat[key] = (out.byCat[key] || 0) + v;
-    // 鋼筋：樓板用面積反推板厚，套最接近板厚的鋼筋比；牆用 WALL_REBAR
-    if (key === '樓板') {
+    // 鋼筋：樓板、RC 牆依厚度；梁、柱依斷面（data/rebar.json，G3 代表配筋推算）
+    if (key === '樓板' || key === 'RC 牆') {
       const t = th ? +th[1] : a ? v / a * 100 : 0;
-      const keys = Object.keys(fr).map(k => [k, parseFloat(k)]);
-      if (t && keys.length) rebarKg += v * fr[keys.reduce((x, y) => Math.abs(y[1] - t) < Math.abs(x[1] - t) ? y : x)[0]];
-    } else if (key === 'RC 牆' && WALL_REBAR) { rebarKg += v * WALL_REBAR; out.rebarWalls = true; }
+      const r = nearest(REBAR?.ratios?.[key === '樓板' ? 'floors' : 'walls'], t);
+      rebarKg += v * r;
+      if (key === 'RC 牆' && r) out.rebarWalls = true;
+    }
     else if ((key === '梁' || key === '柱') && wh) {
       const r = REBAR?.ratios?.[key === '梁' ? 'beams' : 'columns']?.[`${Math.round(wh[1])}X${Math.round(wh[2])}`];
       if (r) rebarKg += v * r;
@@ -306,6 +309,21 @@ function g3Cost(lines, rates) {
   return out;
 }
 const X = g3Cost(GLINES, RATES);
+// 階段成本：依施工順序（基礎 → 1F … → RF）逐層算，用同一套 g3Cost
+const lvOrder = x => /筏基|基礎/.test(x) ? -1000 : (m => !m ? 999 : m[1] ? -m[1] : m[2] ? +m[2] : 500)(String(x).match(/B(\d+)|(\d+)|R/i));
+const STAGES = (() => {
+  const g = {};
+  for (const l of GLINES) (g[String(l.level || '').trim() || '未分區'] ??= []).push(l);
+  let acc = 0;
+  return Object.keys(g).sort((a, b) => lvOrder(a) - lvOrder(b) || a.localeCompare(b)).map(k => {
+    const c = g3Cost(g[k], RATES);
+    const st = { level: /筏基|基礎/.test(k) ? '基礎' : k.replace(/^FL(\d+)$/i, '$1F').replace(/^(\d+)FL$/i, '$1F').replace(/^RFL$/i, 'RF'),
+      conc: c.conc, rebar: c.rebarCost, fw: c.fwCost, br: c.brCost };
+    st.sum = st.conc + st.rebar + st.fw + st.br; st.acc = (acc += st.sum);
+    return st;
+  });
+})();
+const SRC_QTY = PV && /takeoff/i.test(PV.file || '') ? 'Forma Takeoff 算量' : 'Revit 明細表';
 // 鋼筋只算到樓板時先不顯示（等牆的鋼筋比）
 const SHOW_REBAR = X.rebarT > 0 && (X.rebarWalls || !X.byCat['RC 牆']);
 // 12 個月走勢：同一組單價指數，按 G3 混凝土量等比例換算
@@ -895,7 +913,7 @@ const CH = [
       <div class="st"><span class="d">2</span><div><b>參數映射</b><p>自動辨認欄位與類型名稱，B1-450x750 → 45X75 對照鋼筋比</p></div></div>
       <div class="st hl"><span class="d">3</span><div><b>抓政府開放資料</b><p>工程會混凝土、鋼筋價格 × 主計總處營造物價指數；環境部碳足跡係數</p></div></div>
       <div class="st"><span class="d">4</span><div><b>GitHub Actions 每週一自動計算</b><p>偵測模型改版，自動建立 V1、V2… 版本</p></div></div>
-      <div class="st"><span class="d">5</span><div><b>網頁儀表板</b><p>成本、鋼筋、碳排、12 個月走勢、版本比較、樓層分區</p></div></div>
+      <div class="st"><span class="d">5</span><div><b>網頁儀表板</b><p>成本、鋼筋、碳排、12 個月走勢、階段成本、樓層分區</p></div></div>
     </div>
     <p class="note">資料來源：結構練習模型（${V.version}）Revit 明細表。</p>` },
 
@@ -909,7 +927,7 @@ const CH = [
     </div>
     <div class="legend"><span>單位 萬元</span></div>
     <div class="stats">${stat(wan(costTotal), '萬', '合計', true)}${stat(fmt(X.fwM2), 'm²', '模板')}</div>
-    <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 Forma Takeoff 算量（${PV ? PV.date : ''}）。</p>` },
+    <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）。</p>` },
 
   { k: '單價走勢', cam: [170, 24, 184, 0, 8, 0], rot: true, sets: [], xray: true, html: () => `
     ${eb(12, '單價走勢｜同一個模型 × 每個月的單價')}
@@ -933,17 +951,20 @@ const CH = [
     <div class="legend"><span>單位 tCO₂e</span></div>
     <p class="note">資料來源：內政部建築研究所《低碳（低蘊含碳）建築評估手冊》（LEBR）建材碳排係數。</p>` },
 
-  { k: '版本比較', cam: [-60, 30, 176, 0, 8, 0], sets: [], explode: true, xray: true, html: () => `
-    ${eb(14, '版本比較｜模型每次改版都留紀錄')}
-    <h2>改一次模型，<br>就知道差多少</h2>
-    <p class="lead">系統偵測到體積檔變動，就自動建立新版本，列出每版的數量、成本與碳排<em>增減</em>，設計討論時有數字可以看。</p>
+  { k: '階段成本', cam: [-60, 30, 176, 0, 8, 0], sets: [], explode: true, xray: true, html: () => {
+    const mx = Math.max(...STAGES.map(t => t.sum)), top = STAGES.reduce((x, y) => y.sum > x.sum ? y : x, STAGES[0] || {});
+    const hasR = STAGES.some(t => t.rebar), hasB = STAGES.some(t => t.br);
+    return `
+    ${eb(14, '階段成本｜依施工順序')}
+    <h2>從基礎到屋頂，<br>每一層花多少</h2>
+    <p class="lead">把 G3 的數量依樓層拆開，照<em>施工順序</em>排列，就知道每個階段要準備多少經費${top.level ? `；最高的是 ${top.level}，約 ${wan(top.sum)} 萬元` : ''}。</p>
     <div class="rule"></div>
-    <table class="cmp"><thead><tr><th></th>${VERS.map(v => `<th>${v.version}</th>`).join('')}<th>增減</th></tr></thead><tbody>
-      <tr><td>混凝土（m³）</td>${VERS.map(v => `<td>${fmt(v.total_volume)}</td>`).join('')}<td class="win">${fmt(VERS.at(-1).total_volume - VERS[0].total_volume)}</td></tr>
-      <tr><td>成本（萬）</td>${VERS.map(v => `<td>${wan(v.cost_at_current_price)}</td>`).join('')}<td class="win">${wan(VERS.at(-1).cost_at_current_price - VERS[0].cost_at_current_price)}</td></tr>
-      <tr><td>碳排（t）</td>${VERS.map(v => `<td>${fmt(v.carbon_tco2e)}</td>`).join('')}<td class="win">${fmt(VERS.at(-1).carbon_tco2e - VERS[0].carbon_tco2e)}</td></tr>
+    <div class="bars">${STAGES.map(t => bar(t.level, t.sum, mx, wan(t.sum), t === top)).join('')}</div>
+    <div class="legend"><span>單位 萬元</span></div>
+    <table class="cmp"><thead><tr><th>階段</th><th>混凝土</th>${hasR ? '<th>鋼筋</th>' : ''}<th>模板</th>${hasB ? '<th>紅磚</th>' : ''}<th>累計</th></tr></thead><tbody>
+      ${STAGES.map(t => `<tr><td>${t.level}</td><td>${wan(t.conc)}</td>${hasR ? `<td>${wan(t.rebar)}</td>` : ''}<td>${wan(t.fw)}</td>${hasB ? `<td>${wan(t.br)}</td>` : ''}<td class="win">${wan(t.acc)}</td></tr>`).join('')}
     </tbody></table>
-    <p class="note">資料來源：結構練習模型各版本 Revit 明細表，以目前單價重算。</p>` },
+    <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}），單價同 11 工程成本。</p>`; } },
 
   { k: '現場試算', cam: [-20, 40, 460, 0, 0, 0], rot: true, sets: [], dur: 20, html: () => `
     ${eb(15, '動手試試看')}
@@ -964,7 +985,7 @@ CH.forEach((c, i) => {
   b.innerHTML = `<span class="n">${String(i).padStart(2, '0')}</span><span class="t">${c.k}</span><span class="pg"></span>`;
   b.onclick = () => { go(i); poke(); }; nav.appendChild(b);
 });
-document.getElementById('srcnote').textContent = `模型：G3 量體（Dynamo 自動建模）｜地圖 © OpenStreetMap 貢獻者｜成本：G3 模型 Forma Takeoff 算量，${PRICE_MONTH} 單價`;
+document.getElementById('srcnote').textContent = `模型：G3 量體（Dynamo 自動建模）｜地圖 © OpenStreetMap 貢獻者｜成本：G3 模型 ${SRC_QTY}，${PRICE_MONTH} 單價`;
 
 let cur = -1, bldAlpha = 1, bldTarget = 1, explodeT = 0, explodeTarget = 0, sunAnim = null, sunHour = 6;
 // 切換 transparent 時要重新編譯 shader（three.js 的 OPAQUE 會把 alpha 固定為 1），否則會半透明不寫深度而破圖
