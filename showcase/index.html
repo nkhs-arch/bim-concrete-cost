@@ -212,10 +212,20 @@ const SITE_URL = 'https://nkhs-arch.github.io/bim-concrete-cost/';
 const SHOW_URL = 'https://nkhs-arch.github.io/bim-concrete-cost/showcase/';
 
 /* ---------- 資料 ---------- */
-const [g3, D] = await Promise.all([
+const [g3, D, PVD] = await Promise.all([
   fetch('g3_data.json').then(r => r.json()),
-  fetch('../data.json').then(r => r.json()).catch(() => null)
+  fetch('../data.json').then(r => r.json()).catch(() => null),
+  fetch('g3_pv.json').then(r => r.json()).catch(() => null)
 ]);
+// 太陽能光電：模型排板（g3_pv.json，590 W 模組）× 單價、發電量、躉購費率
+const SOLAR = (() => {
+  if (!PVD) return null;
+  const n = (PVD.rf || []).length + (PVD.p3 || []).length + (PVD.p4 || []).length;
+  const kwp = n * 0.59, kwhPerKwp = 875, fit = 4.0459, costPerKwp = 65000, ef = 0.467;
+  const kwh = kwp * kwhPerKwp, cost = kwp * costPerKwp, income = kwh * fit;
+  return { n, kwp, kwh, cost, income, years: cost / income, co2: kwh * ef / 1000, fit, kwhPerKwp, costPerKwp, ef,
+    byLevel: { RF: (PVD.rf || []).length * 0.59 * costPerKwp, '4F': (PVD.p4 || []).length * 0.59 * costPerKwp, '3F': (PVD.p3 || []).length * 0.59 * costPerKwp } };
+})();
 // g3_data.json 有兩種格式：舊的 LOD 100 量體（slabs/walls 在最外層），新的 Revit 模型（A 建築、S 結構、M 機電、L 景觀）
 if (g3.S) {
   g3.slabs = Object.fromEntries(Object.entries(g3.S.slabs).map(([lv, arr]) => [lv, arr.map(x => ({ ...x, t: x.role || x.t }))]));
@@ -354,7 +364,8 @@ const STAGES = (() => {
     const c = g3Cost(g[k], RATES);
     const st = { level: /筏基|基礎/.test(k) ? '基礎' : k.replace(/^FL(\d+)$/i, '$1F').replace(/^(\d+)FL$/i, '$1F').replace(/^RFL$/i, 'RF'),
       conc: c.conc, rebar: c.rebarCost, fw: c.fwCost, br: c.brCost, gr: c.grCost };
-    st.sum = st.conc + st.rebar + st.fw + st.br + st.gr; st.acc = (acc += st.sum);
+    st.pv = SOLAR ? SOLAR.byLevel[st.level] || 0 : 0;
+    st.sum = st.conc + st.rebar + st.fw + st.br + st.gr + st.pv; st.acc = (acc += st.sum);
     return st;
   });
 })();
@@ -634,7 +645,10 @@ for (const p of g3.parapets) {
 }
 // 屋頂光電（頂層一半覆蓋）
 const pvGrp = new THREE.Group(); bld.add(pvGrp);
-for (const { s } of roofMeshes) {
+if (PVD) {   // 模型排板：[x, y, 寬, 深]；頂層放在屋頂上，3F、4F 放在光電棚上
+  for (const [key, z] of [['rf', H + 0.45], ['p3', LV['3F'] + 2.85], ['p4', LV['4F'] + 2.85]])
+    for (const [x, y, w, d] of PVD[key] || []) boxAt(pvGrp, x, y, x + w, y + d, z, z + 0.05, M.pv, null);
+} else for (const { s } of roofMeshes) {
   const xs = s.poly[0].map(p => p[0]), ys = s.poly[0].map(p => p[1]);
   const x0 = Math.min(...xs) + 2, x1 = Math.max(...xs) - 2, y0 = Math.min(...ys) + 2, y1 = Math.max(...ys) - 2;
   for (let x = x0; x < x1 - 2; x += 4.2) {
@@ -932,7 +946,7 @@ function sparkSVG() {
 }
 
 const totalCarbon = X.concC + (SHOW_REBAR ? X.rebarC : 0) + X.fwC + X.brC;
-const COSTS = [['混凝土', X.conc], ['鋼筋', SHOW_REBAR ? X.rebarCost : 0], ['模板', X.fwCost], ['紅磚', X.brCost], ['綠化', X.grCost]].filter(c => c[1] > 0);
+const COSTS = [['混凝土', X.conc], ['鋼筋', SHOW_REBAR ? X.rebarCost : 0], ['模板', X.fwCost], ['紅磚', X.brCost], ['綠化', X.grCost], ['太陽能', SOLAR ? SOLAR.cost : 0]].filter(c => c[1] > 0);
 const costTotal = COSTS.reduce((t, c) => t + c[1], 0);
 const els = V.elements || {};
 const volMax = Math.max(...['floors', 'columns', 'beams'].map(k => (els[k] || {}).volume || 0));
@@ -1015,11 +1029,17 @@ const CH = [
 
   { k: '太陽能', cam: [-30, 52, 160, 0, 10, 0], sets: ['pv'], pv: true, html: () => `
     ${eb(8, '能源｜屋頂光電潛力')}
-    <h2>頂層屋頂<br>一年約 13 萬度電</h2>
+    ${SOLAR ? `<h2>${SOLAR.n} 片光電板，<br>一年約 ${fmt(SOLAR.kwh / 1e4, 1)} 萬度電</h2>
+    <p class="lead">依 Forma 日照分析（頂層屋頂每 m² 每年日照約 1,400 kWh），把 590 W 光電板以 5° 朝南排在頂層屋頂與 3F、4F 光電遮陽棚上，避開設備、天窗與 FRC 挑空。共 <em>${fmt(SOLAR.kwp, 1)} kWp</em>，北部每 kWp 每年約 ${SOLAR.kwhPerKwp} 度。</p>
+    <div class="rule"></div>
+    <div class="stats">${stat(fmt(SOLAR.kwp, 1), 'kWp', '裝置容量')}${stat(fmt(SOLAR.kwh / 1e4, 1), '萬 kWh', '年發電量', true)}${stat(fmt(SOLAR.co2, 1), 't', '每年減碳')}</div>
+    <div class="stats">${stat(wan(SOLAR.cost), '萬', '建置費用')}${stat(fmt(SOLAR.income / 1e4, 1), '萬', '每年售電')}${stat(fmt(SOLAR.years, 0), '年', '回收（躉購 20 年）')}</div>
+    <p class="note">資料來源：Autodesk Forma 太陽能分析；經濟部能源署 115 年度屋頂型太陽光電躉購費率（50～100 瓩 ${SOLAR.fit} 元/度）、114 年度電力排碳係數 ${SOLAR.ef} kgCO₂e/度；太陽能專家（solarpower.tw）RC 屋頂鋼構型建置費約 ${fmt(SOLAR.costPerKwp)} 元/kWp、北部每 kWp 年發電 800～950 度。</p>`
+    : `<h2>頂層屋頂<br>一年約 13 萬度電</h2>
     <p class="lead">G3 頂層屋頂 1,275 m²，平均每 m² 每年日照 1,400 kWh；下方兩層屋頂做綠化平台。頂層 60% 面積（765 m²）放光電效率 15% 的太陽能板，其餘留給設備與維修，<em>每年約 130,000 kWh</em>。</p>
     <div class="rule"></div>
     <div class="stats">${stat('1,275', 'm²', '頂層屋頂')}${stat('60', '%', '光電覆蓋')}${stat('13.0', '萬 kWh', '年發電量', true)}</div>
-    <p class="note">資料來源：Autodesk Forma 太陽能分析。</p>
+    <p class="note">資料來源：Autodesk Forma 太陽能分析。</p>`}
     <div class="figs one wide" style="margin-top:14px">${fig('solar', 'Forma 太陽能分析（G3 頂層屋頂，0–10° 平面）')}</div>` },
 
   { k: '量體比選', cam: [0, 24, 470, -GAP * 1.1, 8, 0], sets: ['cmp'], compare: true, html: () => `
@@ -1052,15 +1072,15 @@ const CH = [
 
   { k: '工程成本', cam: [55, 22, 168, 0, 8, 0], sets: [], xray: true, slabHL: true, html: () => `
     ${eb(11, '工程成本｜' + COSTS.map(c => c[0]).join('・'))}
-    <h2>結構工程<br>約 ${wan(costTotal)} 萬元</h2>
-    <p class="lead">${Object.entries(X.byCat).map(([k, v]) => `${k} ${fmt(v)}`).join('、')}，共 <em>${fmt(X.vol, 1)} m³</em> 混凝土 × 北區 ${PRICE_MONTH} 單價每 m³ ${fmt(PRICE280)} 元${SHOW_REBAR ? `；鋼筋依鋼筋比（加 10% 損耗）共 ${fmt(X.rebarT, 1)} 噸，SD420W 每噸 ${fmt(R.price)} 元` : ''}；模板依模型面積計算 ${fmt(X.fwM2)} m²${X.brPcs ? `；紅磚 ${fmt(X.brPcs)} 塊（含砂漿）` : ''}${X.grM2 ? `；退台與屋頂綠化 ${fmt(X.grM2)} m²（佛甲草、草坪、灌木、木平台、透水步道）` : ''}。</p>
+    <h2>工程總成本<br>約 ${wan(costTotal)} 萬元</h2>
+    <p class="lead">${Object.entries(X.byCat).map(([k, v]) => `${k} ${fmt(v)}`).join('、')}，共 <em>${fmt(X.vol, 1)} m³</em> 混凝土 × 北區 ${PRICE_MONTH} 單價每 m³ ${fmt(PRICE280)} 元${SHOW_REBAR ? `；鋼筋依鋼筋比（加 10% 損耗）共 ${fmt(X.rebarT, 1)} 噸，SD420W 每噸 ${fmt(R.price)} 元` : ''}；模板依模型面積計算 ${fmt(X.fwM2)} m²${X.brPcs ? `；紅磚 ${fmt(X.brPcs)} 塊（含砂漿）` : ''}${X.grM2 ? `；退台與屋頂綠化 ${fmt(X.grM2)} m²（佛甲草、草坪、灌木、木平台、透水步道）` : ''}${SOLAR ? `；太陽能光電 ${fmt(SOLAR.kwp, 1)} kWp（${SOLAR.n} 片）` : ''}。</p>
     <div class="rule"></div>
     <div class="bars">
       ${COSTS.map((c, i) => bar(c[0], c[1], Math.max(...COSTS.map(x => x[1])), wan(c[1]), i === 0)).join('')}
     </div>
     <div class="legend"><span>單位 萬元</span></div>
     <div class="stats">${stat(wan(costTotal), '萬', '合計', true)}${stat(fmt(X.fwM2), 'm²', '模板')}</div>
-    <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）${X.grM2 ? '；綠化單價：新北市政府環保局《參與式屋頂農場技術手冊》、PRO360 達人網報價彙整（www.pro360.com.tw）' : ''}。</p>` },
+    <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）${X.grM2 ? '；綠化單價：新北市政府環保局《參與式屋頂農場技術手冊》、PRO360 達人網報價彙整（www.pro360.com.tw）' : ''}${SOLAR ? '；太陽能建置費：太陽能專家（solarpower.tw）' : ''}。</p>` },
 
   { k: '單價走勢', cam: [170, 24, 184, 0, 8, 0], rot: true, sets: [], xray: true, html: () => `
     ${eb(12, '單價走勢｜同一個模型 × 每個月的單價')}
@@ -1101,7 +1121,7 @@ const CH = [
 
   { k: '階段成本', cam: [-60, 30, 176, 0, 8, 0], sets: [], explode: true, xray: true, html: () => {
     const mx = Math.max(...STAGES.map(t => t.sum)), top = STAGES.reduce((x, y) => y.sum > x.sum ? y : x, STAGES[0] || {});
-    const hasR = STAGES.some(t => t.rebar), hasB = STAGES.some(t => t.br), hasG = STAGES.some(t => t.gr);
+    const hasR = STAGES.some(t => t.rebar), hasB = STAGES.some(t => t.br), hasG = STAGES.some(t => t.gr), hasP = STAGES.some(t => t.pv);
     return `
     ${eb(g3.M ? 15 : 14, '階段成本｜依施工順序')}
     <h2>從基礎到屋頂，<br>每一層花多少</h2>
@@ -1109,8 +1129,8 @@ const CH = [
     <div class="rule"></div>
     <div class="bars">${STAGES.map(t => bar(t.level, t.sum, mx, wan(t.sum), t === top)).join('')}</div>
     <div class="legend"><span>單位 萬元</span></div>
-    <table class="cmp"><thead><tr><th>階段</th><th>混凝土</th>${hasR ? '<th>鋼筋</th>' : ''}<th>模板</th>${hasB ? '<th>紅磚</th>' : ''}${hasG ? '<th>綠化</th>' : ''}<th>累計</th></tr></thead><tbody>
-      ${STAGES.map(t => `<tr><td>${t.level}</td><td>${wan(t.conc)}</td>${hasR ? `<td>${wan(t.rebar)}</td>` : ''}<td>${wan(t.fw)}</td>${hasB ? `<td>${wan(t.br)}</td>` : ''}${hasG ? `<td>${wan(t.gr)}</td>` : ''}<td class="win">${wan(t.acc)}</td></tr>`).join('')}
+    <table class="cmp"><thead><tr><th>階段</th><th>混凝土</th>${hasR ? '<th>鋼筋</th>' : ''}<th>模板</th>${hasB ? '<th>紅磚</th>' : ''}${hasG ? '<th>綠化</th>' : ''}${hasP ? '<th>太陽能</th>' : ''}<th>累計</th></tr></thead><tbody>
+      ${STAGES.map(t => `<tr><td>${t.level}</td><td>${wan(t.conc)}</td>${hasR ? `<td>${wan(t.rebar)}</td>` : ''}<td>${wan(t.fw)}</td>${hasB ? `<td>${wan(t.br)}</td>` : ''}${hasG ? `<td>${wan(t.gr)}</td>` : ''}${hasP ? `<td>${wan(t.pv)}</td>` : ''}<td class="win">${wan(t.acc)}</td></tr>`).join('')}
     </tbody></table>
     <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}），單價同 11 工程成本。</p>`; } },
 
