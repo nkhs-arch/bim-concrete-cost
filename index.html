@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BIM 混凝土成本自動化估算系統 Dashboard</title>
+    <title>BIM 營建成本與碳排估算系統</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -54,7 +54,7 @@
                 </div>
                 <div class="min-w-0">
                     <div class="flex items-center space-x-2">
-                        <h1 class="font-bold text-sm sm:text-lg text-white tracking-wide leading-snug">BIM 混凝土成本動態估算系統</h1>
+                        <h1 class="font-bold text-sm sm:text-lg text-white tracking-wide leading-snug">BIM 營建成本與碳排估算系統</h1>
                         <span id="sample-badge" class="hidden shrink-0 px-2 py-0.5 text-xs bg-amber-950 text-amber-400 border border-amber-800 rounded-full">示範資料</span>
                     </div>
                     <p class="hidden sm:block text-xs text-slate-400">Autodesk Forma Takeoff 算量 + Python GitHub Actions 自動計價</p>
@@ -601,7 +601,7 @@
 
     <footer class="bg-dark-card border-t border-dark-border mt-8 py-4">
         <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400 font-mono">
-            BIM 混凝土成本自動化估算系統專題成果展示 • Autodesk Forma Takeoff + Python + GitHub Actions
+            BIM 營建成本與碳排估算系統專題成果展示 • Autodesk Forma Takeoff + Python + GitHub Actions
         </div>
     </footer>
 
@@ -2000,7 +2000,7 @@
             if (location.hash.slice(1) !== 'project=' + id) history.replaceState(null, '', '#project=' + id);
 
             const name = isBuiltin ? BUILTIN.name : currentProject.name;
-            document.title = `${name} - BIM 混凝土成本動態估算系統`;
+            document.title = `${name} - BIM 營建成本與碳排估算系統`;
             document.getElementById('project-current').innerText = name;
             document.getElementById('project-switch').classList.remove('hidden');
             document.getElementById('project-switch').classList.add('flex');
@@ -2036,7 +2036,7 @@
         }
 
         function showHome() {
-            document.title = 'BIM 混凝土成本動態估算系統';
+            document.title = 'BIM 營建成本與碳排估算系統';
             document.getElementById('generated-at').innerText = data.generated_at;
             document.getElementById('dashboard').classList.add('hidden');
             document.getElementById('home').classList.remove('hidden');
