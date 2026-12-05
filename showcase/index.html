@@ -640,6 +640,62 @@ pvGrp.visible = false;
 const frcGrp = new THREE.Group(); bld.add(frcGrp);
 boxAt(frcGrp, 30.2, 0.2, BW - 0.2, 14.8, LV['3F'] + 0.05, LV.RF - 0.1, M.frc, null); frcGrp.visible = false;
 
+/* ---------- 雨水回收（機電模型 M.pipes / M.items）：管線＋水流動畫 ---------- */
+const rainGrp = new THREE.Group(); scene.add(rainGrp); rainGrp.visible = false;
+const RAIN_COLOR = { '雨水': 0x2f7fc1, '雨水回收': 0x1f9e89 };
+const rainSegs = [];   // {a, b, len, sys}
+const RAIN = { tanks: [], vol: 0, down: 0 };
+{
+  const v3 = ([x, y, z]) => { const [X, Z] = P(x, y); return new THREE.Vector3(X, z, Z); };
+  const pipeMat = Object.fromEntries(Object.entries(RAIN_COLOR).map(([k, c]) => [k, new THREE.MeshLambertMaterial({ color: c })]));
+  for (const p of g3.M?.pipes || []) {
+    if (!RAIN_COLOR[p.sys]) continue;
+    const a = v3(p.a), b = v3(p.b), len = a.distanceTo(b);
+    if (len < 0.05) continue;
+    const r = Math.max(p.d * 1.6, 0.16);   // 畫粗一點才看得到
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), pipeMat[p.sys]);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+    rainGrp.add(m);
+    rainSegs.push({ a, b, len, sys: p.sys });
+    if (/落水管|立管/.test(p.n) && Math.abs(p.a[2] - p.b[2]) > 3) RAIN.down++;
+  }
+  const tankMat = new THREE.MeshLambertMaterial({ color: 0x5aa7de, transparent: true, opacity: 0.45, depthWrite: false });
+  const eqMat = new THREE.MeshLambertMaterial({ color: 0x2c5d7c });
+  for (const it of g3.M?.items || []) {
+    const tank = /^雨水回收池/.test(it.n), eq = /雨水回收沉水泵|雨水過濾井|澆灌控制器|魚菜共生 單缸/.test(it.n);
+    if (!tank && !eq) continue;
+    const [x0, y0, x1, y1] = it.r;
+    boxAt(rainGrp, x0, y0, x1, y1, it.z[0], it.z[1], tank ? tankMat : eqMat, tank ? M.edge : null);
+    if (tank) {
+      const v = +((it.n.match(/有效水體約\s*([\d.]+)/) || [])[1] || 0);
+      RAIN.tanks.push({ name: it.n.match(/^雨水回收池\s*\S/)[0].replace(/\s/g, ' '), v, x: (x0 + x1) / 2, y: (y0 + y1) / 2 }); RAIN.vol += v;
+    }
+  }
+}
+// 水流：每段管子上等距的小球，沿 a→b 移動
+const rainDrops = Object.fromEntries(Object.keys(RAIN_COLOR).map(sys => {
+  const segs = rainSegs.filter(q => q.sys === sys), n = segs.reduce((t, q) => t + Math.max(1, Math.floor(q.len / 1.2)), 0);
+  const I = new THREE.InstancedMesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshBasicMaterial({ color: sys === '雨水' ? 0x9fd3ff : 0x7fe8d2 }), Math.max(n, 1));
+  rainGrp.add(I); return [sys, { I, segs }];
+}));
+let rainT = 0;
+function stepRain(dt) {
+  rainT += dt * 1.6;   // 每秒 1.6 m
+  const m4 = new THREE.Matrix4(), v = new THREE.Vector3();
+  for (const { I, segs } of Object.values(rainDrops)) {
+    let i = 0;
+    for (const q of segs) {
+      const k = Math.max(1, Math.floor(q.len / 1.2));
+      for (let j = 0; j < k; j++) {
+        const t = ((rainT / q.len) + j / k) % 1;
+        v.copy(q.a).lerp(q.b, t); I.setMatrixAt(i++, m4.makeTranslation(v.x, v.y, v.z));
+      }
+    }
+    I.instanceMatrix.needsUpdate = true;
+  }
+}
+
 /* 量體比選：第一量體、第二量體 A（示意，依 11/09 比選 PDF） */
 const cmp = new THREE.Group(); scene.add(cmp); cmp.visible = false;
 const m1 = new THREE.Group(), m2 = new THREE.Group(); cmp.add(m1, m2);
@@ -666,6 +722,17 @@ label('<b>第一量體</b>4 層方盒<br><small>7,200 m² · 約 5,000 萬</smal
 label('<b>第二量體 A</b>南向退台<br><small>6,300 m² · 約 5,000 萬</small>', 30 - GAP, 15, 26, 'big', ['cmp']);
 label('<b>第三量體 G3</b>L 形退台 ✓<br><small>5,850 m² · 約 4,610 萬</small>', 30, 15, 24, 'big win', ['cmp']);
 label('退台綠化', 6, 20, LV['3F'] + 2.5, '', ['green']);
+{ // A、B 底部連通，標成一組
+  const ab = RAIN.tanks.filter(t => /[AB]$/.test(t.name)), rest = RAIN.tanks.filter(t => !ab.includes(t));
+  const groups = [...rest.map(t => [t]), ...(ab.length ? [ab] : [])];
+  for (const g of groups) label(`<b>${g.length > 1 ? '雨水回收池 ' + g.map(t => t.name.slice(-1)).join('＋') : g[0].name}</b><br><small>約 ${g.reduce((a, t) => a + t.v, 0)} m³</small>`,
+    g.reduce((a, t) => a + t.x, 0) / g.length, g.reduce((a, t) => a + t.y, 0) / g.length, -4.2, 'big', ['rain']);
+}
+if (g3.M) {
+  label('過濾井<br><small>攔污＋初期雨水棄流</small>', 4, -3, 1.5, '', ['rain']);
+  label('4F 魚菜共生', 12.7, 11.5, LV['4F'] + 2.2, '', ['rain']);
+  label('屋頂澆灌控制器<br><small>→ 花台、屋頂花園滴灌</small>', 34.4, 20.9, LV.RF + 2.4, '', ['rain']);
+}
 label('退台綠化', 15, 7, LV['4F'] + 2.5, '', ['green']);
 label('FRC 兩層高', 45, 7.5, LV['4F'] + 1, '', ['frc']);
 label('屋頂光電', 40, 6, H + 2, '', ['pv']);
@@ -1011,11 +1078,26 @@ const CH = [
     <div class="legend"><span>單位 tCO₂e</span></div>
     <p class="note">資料來源：內政部建築研究所《低碳（低蘊含碳）建築評估手冊》（LEBR）建材碳排係數。</p>` },
 
+  ...(g3.M ? [{ k: '雨水回收', cam: [-35, 14, 125, 0, 2, 0], sets: ['rain'], xray: true, rain: true, html: () => `
+    ${eb(14, '雨水回收｜屋頂的水留下來用')}
+    <h2>雨水從屋頂，<br>流回綠化平台</h2>
+    <p class="lead">屋頂與退台的雨水沿<em>外落水管</em>流進地下集水管，經過濾井攔污、初期雨水棄流後，存進筏基格做成的 ${RAIN.tanks.length} 座雨水池；沉水泵再把水送上 4F 魚菜共生、退台與屋頂花園的滴灌。</p>
+    <div class="rule"></div>
+    <div class="flow">
+      <div class="st"><span class="d">1</span><div><b>收集</b><p>屋頂、3F／4F 退台 → ${RAIN.down} 支落水管與立管</p></div></div>
+      <div class="st"><span class="d">2</span><div><b>過濾</b><p>北側、西側過濾井：葉片攔污網＋初期雨水棄流</p></div></div>
+      <div class="st hl"><span class="d">3</span><div><b>儲存</b><p>${RAIN.tanks.map(t => `${t.name} ${t.v} m³`).join('、')}（利用筏基格，不另外佔空間）</p></div></div>
+      <div class="st"><span class="d">4</span><div><b>再利用</b><p>沉水泵 → 4F 魚菜共生補水、退台滴灌；屋頂澆灌控制器 → 花台、屋頂花園；池滿溢流到校區雨水溝</p></div></div>
+    </div>
+    <div class="stats">${stat(fmt(RAIN.vol), 'm³', '雨水池容量', true)}${stat(RAIN.tanks.length, '座', '雨水池')}</div>
+    <div class="legend"><span><i style="background:#2f7fc1"></i>雨水收集</span><span><i style="background:#1f9e89"></i>回收再利用</span></div>
+    <p class="note">資料來源：G3 機電模型（自動建模，雨水與雨水回收系統）。</p>` }] : []),
+
   { k: '階段成本', cam: [-60, 30, 176, 0, 8, 0], sets: [], explode: true, xray: true, html: () => {
     const mx = Math.max(...STAGES.map(t => t.sum)), top = STAGES.reduce((x, y) => y.sum > x.sum ? y : x, STAGES[0] || {});
     const hasR = STAGES.some(t => t.rebar), hasB = STAGES.some(t => t.br);
     return `
-    ${eb(14, '階段成本｜依施工順序')}
+    ${eb(g3.M ? 15 : 14, '階段成本｜依施工順序')}
     <h2>從基礎到屋頂，<br>每一層花多少</h2>
     <p class="lead">把 G3 的數量依樓層拆開（筏基含基礎版與地梁），照<em>施工順序</em>排列，就知道每個階段要準備多少經費${top.level ? `；最高的是 ${top.level}，約 ${wan(top.sum)} 萬元` : ''}。</p>
     <div class="rule"></div>
@@ -1027,7 +1109,7 @@ const CH = [
     <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}），單價同 11 工程成本。</p>`; } },
 
   { k: '現場試算', cam: [-20, 40, 460, 0, 0, 0], rot: true, sets: [], dur: 20, html: () => `
-    ${eb(15, '動手試試看')}
+    ${eb(g3.M ? 16 : 15, '動手試試看')}
     <h2>掃 QR code，<br>自己操作成本網站</h2>
     <p class="lead">放入新的 Revit 明細表或 Forma 匯出 Excel，網站會用最新單價<em>當場重算</em>成本、鋼筋與碳排，也能依樓層或構件分區。</p>
     <button class="btn" id="openDash">開啟成本儀表板 →</button>
@@ -1062,10 +1144,11 @@ function go(i) {
   forceNight = !!c.night; root.dataset.theme = forceNight ? 'dark' : theme; applyPalette();
   bldTarget = c.bld ?? 1;
   explodeTarget = c.explode ? 1 : 0;
-  cmp.visible = !!c.compare; ctx.visible = southF.visible = !c.compare && !c.xray; trees.visible = !c.compare; gardenGrp.visible = !!c.heat;
+  cmp.visible = !!c.compare; ctx.visible = southF.visible = !c.compare && !c.xray; trees.visible = !c.compare && !c.rain; gardenGrp.visible = !!c.heat;
   wind.visible = !!c.wind; pvGrp.visible = !!c.pv; flowGrp.visible = !!c.flow; routeGrp.visible = !!c.routes; wind.material.opacity = c.flow ? 0.3 : 0.7;
   outline.visible = !!c.dims || c.bld === 0; dimLines.visible = !!c.dims;
-  frcGrp.visible = false;
+  frcGrp.visible = false; rainGrp.visible = !!c.rain;
+  setTransp(M.ground, !!c.rain); M.ground.opacity = c.rain ? 0.35 : 1; M.ground.depthWrite = !c.rain;
   setOpacity([M.ext, M.win], c.xray ? 0.16 : 1); setOpacity([M.int], c.xray ? 0.5 : 1);
   M.slab.color.set(c.slabHL ? (theme === 'dark' ? 0x8a6a3a : 0xf0c88a) : PAL[(theme === 'dark' || forceNight) ? 'dark' : 'light'].slab);
   M.garden.color.set(c.heat ? (theme === 'dark' ? 0x5a3a22 : 0xf1c79a) : PAL[(theme === 'dark' || forceNight) ? 'dark' : 'light'].garden);
@@ -1157,8 +1240,12 @@ function loop(now) {
   bld.visible = bldAlpha > 0.02;
   const solid = bldAlpha > 0.97;
   for (const m of [M.slab, M.green, M.leaf]) { setTransp(m, !solid); m.opacity = bldAlpha; }
+  // 雨水回收章：建築全部淡掉，看得到地下的雨水池與管線
+  if (CH[cur]?.rain) {
+    for (const [m, o] of [[M.slab, 0.25], [M.green, 0.3], [M.struct, 0.18], [M.int, 0.12], [M.ext, 0.1], [M.win, 0.1]]) { setTransp(m, true); m.opacity = o; m.depthWrite = false; }
+  } else { M.slab.depthWrite = M.green.depthWrite = true; setTransp(M.struct, false); M.struct.opacity = 1; M.struct.depthWrite = true; }
   if (!CH[cur]?.xray) { for (const m of [M.ext, M.win, M.int]) setTransp(m, !solid); M.ext.opacity = M.win.opacity = M.int.opacity = bldAlpha; M.ext.depthWrite = solid; }
-  M.edge.opacity = 0.55 * bldAlpha;
+  M.edge.opacity = (CH[cur]?.rain ? 0.18 : 0.55) * bldAlpha;
   explodeT += (explodeTarget - explodeT) * Math.min(1, dt * 3);
   storeys.forEach((g, i) => g.position.y = explodeT * i * 5);
   pvGrp.position.y = explodeT * 4 * 5;
@@ -1172,6 +1259,7 @@ function loop(now) {
   }
   if (wind.visible) stepWind(dt);
   if (routeGrp.visible) stepWalkers(dt);
+  if (rainGrp.visible) stepRain(dt);
   // 指北針
   const az = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
   compass.style.transform = `rotate(${(az + SITE.rot) * 180 / Math.PI}deg)`;
