@@ -216,7 +216,17 @@ const [g3, D] = await Promise.all([
   fetch('g3_data.json').then(r => r.json()),
   fetch('../data.json').then(r => r.json()).catch(() => null)
 ]);
+// g3_data.json 有兩種格式：舊的 LOD 100 量體（slabs/walls 在最外層），新的 Revit 模型（A 建築、S 結構、M 機電、L 景觀）
+if (g3.S) {
+  g3.slabs = Object.fromEntries(Object.entries(g3.S.slabs).map(([lv, arr]) => [lv, arr.map(x => ({ ...x, t: x.role || x.t }))]));
+  g3.walls = [...(g3.A?.walls || []), ...(g3.S.walls || [])].filter(w => !/隔板|遮蔽板/.test(w.role || ''))
+    .map(w => ({ ...w, t: w.role || w.t }));
+  g3.parapets = g3.A?.parapets || [];
+}
 const LV = Object.fromEntries(g3.levels);           // {1F:0,2F:5.8,...}
+// 建築外框東西向長度（西側固定在 x=0）：新模型 56 m，舊量體 60 m
+const BW = Math.round(Math.max(...g3.walls.flatMap(w => [w.p[0], w.p[2]])));
+const EAST_GAP = (67.24 - BW).toFixed(2);
 const LV_NAMES = g3.levels.map(l => l[0]);
 const H = LV.RF;
 const ringArea = r => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
@@ -224,6 +234,21 @@ const GFA = {}; let GREEN = 0;
 for (const [lv, arr] of Object.entries(g3.slabs)) for (const s of arr) {
   if (s.t.includes('綠屋頂')) { GREEN += ringArea(s.poly[0]); continue; }
   if (lv !== 'RF') GFA[lv] = (GFA[lv] || 0) + ringArea(s.poly[0]);
+}
+// 新模型的樓板是梁與梁之間的一塊塊板，加總會少掉梁的面積：改用 0.5 m 網格，板外擴 0.4 m（半根梁）算聯集面積
+if (g3.S) {
+  const pip = (x, y, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  const st = 0.5, d = 0.4, offs = [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]];
+  for (const lv of Object.keys(GFA)) {
+    const rings = g3.slabs[lv].filter(x => !x.t.includes('綠屋頂')).map(x => {
+      const r = x.poly[0], xs = r.map(q => q[0]), ys = r.map(q => q[1]);
+      return { r, x0: Math.min(...xs) - d, x1: Math.max(...xs) + d, y0: Math.min(...ys) - d, y1: Math.max(...ys) + d };
+    });
+    let n = 0;
+    for (let x = -2 + st / 2; x < 60; x += st) for (let y = -3 + st / 2; y < 33; y += st)
+      if (rings.some(g => x >= g.x0 && x <= g.x1 && y >= g.y0 && y <= g.y1 && offs.some(([dx, dy]) => pip(x + dx, y + dy, g.r)))) n++;
+    GFA[lv] = n * st * st;
+  }
 }
 const GFA_TOTAL = Object.values(GFA).reduce((a, b) => a + b, 0);
 
@@ -383,6 +408,7 @@ const M = {
   dash: new THREE.LineDashedMaterial({ color: 0xd9902b, dashSize: 1.2, gapSize: 0.8 }),
   mass: new THREE.MeshLambertMaterial({ color: 0xf4f4f1 }),
   massG3: new THREE.MeshLambertMaterial({ color: 0xf4f4f1 }),
+  struct: new THREE.MeshLambertMaterial({ color: 0xc9c2b4 }),
 };
 
 function addEdges(mesh, mat = M.edge) {
@@ -542,8 +568,10 @@ for (const [lv, arr] of Object.entries(g3.slabs)) for (const s of arr) {
 const outlines = {};
 for (const [lv, arr] of Object.entries(g3.slabs)) outlines[lv] = arr.filter(s => !s.t.includes('綠屋頂')).map(s => s.poly[0]);
 const inside = (x, y, rings) => rings.some(r => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; });
+const realWin = !!g3.A?.windows;   // 新格式有真正的窗，舊量體用帶狀窗示意
 for (const w of g3.walls) {
-  const [x0, y0, x1, y1] = w.p, z0 = LV[w.fl], z1 = LV[w.top] - 0.02, len = Math.hypot(x1 - x0, y1 - y0);
+  const [x0, y0, x1, y1] = w.p, z0 = LV[w.fl], z1 = (w.h ? z0 + w.h : LV[w.top]) - 0.02, len = Math.hypot(x1 - x0, y1 - y0);
+  if (len < 0.05 || !(z1 > z0)) continue;
   const ext = w.t.includes('外牆'), th = w.t.includes('12cm') ? 0.12 : 0.2;
   const [ax, az] = P(x0, y0), [bx, bz] = P(x1, y1);
   const m = new THREE.Mesh(new THREE.BoxGeometry(len + (ext ? th : 0), z1 - z0, th), ext ? M.ext : M.int);
@@ -551,7 +579,7 @@ for (const w of g3.walls) {
   m.rotation.y = -Math.atan2(bz - az, bx - ax);
   m.castShadow = m.receiveShadow = true; storeys[SI(w.fl)].add(m); addEdges(m);
   (ext ? extWalls : intWalls).push(m);
-  if (ext) { // 帶狀窗
+  if (ext && !realWin) { // 帶狀窗
     let nx = (y1 - y0) / len, ny = -(x1 - x0) / len;
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
     if (inside(mx + nx * 0.8, my + ny * 0.8, outlines[w.fl] || [])) { nx = -nx; ny = -ny; }
@@ -562,6 +590,34 @@ for (const w of g3.walls) {
     pl.lookAt(cx + nx, z0 + 1.1 + wh / 2, cz + ny);
     storeys[SI(w.fl)].add(pl); wins.push(pl); extWalls.push(pl);
   }
+}
+// 窗：玻璃比牆稍厚，內外都看得到
+for (const w of g3.A?.windows || []) {
+  const [x0, y0, x1, y1] = w.p, len = Math.hypot(x1 - x0, y1 - y0), z0 = LV[w.fl] + w.sill;
+  if (len < 0.05 || LV[w.fl] == null) continue;
+  const [ax, az] = P(x0, y0), [bx, bz] = P(x1, y1);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len, w.h, 0.24), M.win);
+  m.position.set((ax + bx) / 2, z0 + w.h / 2, (az + bz) / 2); m.rotation.y = -Math.atan2(bz - az, bx - ax);
+  storeys[SI(w.fl)].add(m); wins.push(m); extWalls.push(m);
+}
+// 結構：柱、梁（地梁在地面下不畫）；外牆透明的章節（成本）看得到
+const structMeshes = [];
+for (const c of g3.S?.columns || []) {
+  const b = c.b / 100, z0 = LV[c.fl], z1 = LV[c.top];
+  if (z0 == null || z1 == null) continue;
+  const m = boxAt(storeys[SI(c.fl)], c.x - b / 2, c.y - b / 2, c.x + b / 2, c.y + b / 2, z0, z1, M.struct, null);
+  structMeshes.push(m);
+}
+for (const bm of g3.S?.beams || []) {
+  if (bm.ground || bm.lv === '1F' || LV[bm.lv] == null) continue;
+  const [x0, y0, x1, y1] = bm.p, len = Math.hypot(x1 - x0, y1 - y0), b = bm.b / 100, h = bm.h / 100;
+  if (len < 0.05) continue;
+  const [ax, az] = P(x0, y0), [bx, bz] = P(x1, y1);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, b), M.struct);
+  m.position.set((ax + bx) / 2, LV[bm.lv] - h / 2 - 0.005, (az + bz) / 2); m.rotation.y = -Math.atan2(bz - az, bx - ax);
+  m.castShadow = true;
+  // 梁屬於下面那一層（拆層時跟著下層的柱）
+  storeys[Math.max(SI(bm.lv) - 1, 0)].add(m); structMeshes.push(m);
 }
 for (const p of g3.parapets) {
   const [x0, y0, x1, y1] = p.p; const len = Math.hypot(x1 - x0, y1 - y0);
@@ -582,7 +638,7 @@ for (const { s } of roofMeshes) {
 pvGrp.visible = false;
 // FRC 兩層高空間
 const frcGrp = new THREE.Group(); bld.add(frcGrp);
-boxAt(frcGrp, 30.2, 0.2, 59.8, 14.8, LV['3F'] + 0.05, LV.RF - 0.1, M.frc, null); frcGrp.visible = false;
+boxAt(frcGrp, 30.2, 0.2, BW - 0.2, 14.8, LV['3F'] + 0.05, LV.RF - 0.1, M.frc, null); frcGrp.visible = false;
 
 /* 量體比選：第一量體、第二量體 A（示意，依 11/09 比選 PDF） */
 const cmp = new THREE.Group(); scene.add(cmp); cmp.visible = false;
@@ -604,8 +660,8 @@ label('第四工廠（南）', 30, 44, 15, '', ['site']);
 label('校內通路（西）<br><small>唯一卸貨、吊裝面</small>', -8, 12, 2, '', ['site']);
 label('北 4.64 m', 8, -2.3, 1, 'dim', ['site']);
 label('南 5.75 m', 8, 32.9, 1, 'dim', ['site']);
-label('東 7.24 m', 63.6, 15, 1, 'dim', ['site']);
-label('建築外框 60 × 30 m', 30, 15, 1.5, 'big', ['site', 'nomass']);
+label(`東 ${EAST_GAP} m`, (BW + 67.24) / 2, 15, 1, 'dim', ['site']);
+label(`建築外框 ${BW} × 30 m`, BW / 2, 15, 1.5, 'big', ['site', 'nomass']);
 label('<b>第一量體</b>4 層方盒<br><small>7,200 m² · 約 5,000 萬</small>', 30 - 2 * GAP, 15, 22, 'big', ['cmp']);
 label('<b>第二量體 A</b>南向退台<br><small>6,300 m² · 約 5,000 萬</small>', 30 - GAP, 15, 26, 'big', ['cmp']);
 label('<b>第三量體 G3</b>L 形退台 ✓<br><small>5,850 m² · 約 4,610 萬</small>', 30, 15, 24, 'big win', ['cmp']);
@@ -616,7 +672,7 @@ label('屋頂光電', 40, 6, H + 2, '', ['pv']);
 // 動線（基地章）：校門 → 大樓、大樓 → 宿舍（資料座標，沿校內通路示意）
 const ROUTES = [
   { name: 'gate', color: 0x3f6fa8, pts: [[-9.4, 130.3], [-6, 120], [-6, 15], [-0.5, 15]] },
-  { name: 'dorm', color: 0xd9902b, pts: [[60.5, 15], [63.5, 15], [63.5, 116], [150, 116], [150, 215], [168.5, 215]] },
+  { name: 'dorm', color: 0xd9902b, pts: [[BW + 0.5, 15], [63.5, 15], [63.5, 116], [150, 116], [150, 215], [168.5, 215]] },
   { name: 'station', color: 0x6f9a4c, pts: [[-93.3, 431.4], [-32.9, 436.0], [-30.1, 393.6], [-27.8, 333.8], [-25.1, 209.7], [-24.5, 129.1], [-9.4, 130.3]] },
 ];
 const routeGrp = new THREE.Group(); world.add(routeGrp); routeGrp.visible = false;
@@ -638,12 +694,12 @@ label(`宿舍<br><small>從大樓約 ${Math.round(routeLen.dorm / 10) * 10} m・
 function stepWalkers(dt) { for (const k of walkers) { k.u = (k.u + dt * 6 / k.L) % 1; const q = k.path.getPointAt(Math.min(k.u, 0.999)); if (q) k.w.position.copy(q); k.w.position.y = 1.2; } }
 // 量體範圍虛線
 const outline = (() => {
-  const pts = [[0, 0], [60, 0], [60, 30], [0, 30], [0, 0]].map(([x, y]) => { const [X, Z] = P(x, y); return new THREE.Vector3(X, 0.15, Z); });
+  const pts = [[0, 0], [BW, 0], [BW, 30], [0, 30], [0, 0]].map(([x, y]) => { const [X, Z] = P(x, y); return new THREE.Vector3(X, 0.15, Z); });
   const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), M.dash); l.computeLineDistances(); scene.add(l); return l;
 })();
 // 退距標示線
 const dimLines = new THREE.Group(); scene.add(dimLines);
-for (const [a, b] of [[[8, -4.64], [8, 0]], [[8, 30], [8, 35.75]], [[60, 15], [67.24, 15]]]) {
+for (const [a, b] of [[[8, -4.64], [8, 0]], [[8, 30], [8, 35.75]], [[BW, 15], [67.24, 15]]]) {
   const pts = [a, b].map(([x, y]) => { const [X, Z] = P(x, y); return new THREE.Vector3(X, 0.2, Z); });
   const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), M.dash); l.computeLineDistances(); dimLines.add(l);
 }
@@ -815,7 +871,7 @@ const CH = [
     <p class="lead">${TITLE_SUB}</p>
     <p class="sub">以 BIM 分析引導設計：基地日照、風與微氣候分析 → 三量體比選 → 用 Revit 明細表與政府開放資料自動估算成本與碳排。</p>
     <div class="rule"></div>
-    <div class="stats">${stat('60×30', 'm', '建築外框')}${stat(fmt(GFA_TOTAL), 'm²', 'G3 總樓地板')}${stat(H.toFixed(1), 'm', '4 層，屋頂高度')}</div>
+    <div class="stats">${stat(BW + '×30', 'm', '建築外框')}${stat(fmt(GFA_TOTAL), 'm²', 'G3 總樓地板')}${stat(H.toFixed(1), 'm', '4 層，屋頂高度')}</div>
     <p class="hint">按 → 或空白鍵開始，F 全螢幕；三維畫面可拖曳旋轉、雙指縮放。</p>` },
 
   { k: '緣起', cam: [-35, 26, 185], night: true, sets: [], dur: 14, html: () => `
@@ -836,7 +892,7 @@ const CH = [
   { k: '基地', cam: [178, 42, 840, -40, 0, 100], sets: ['site', 'route'], dims: true, routes: true, bld: 0.25, html: () => `
     ${eb(2, '基地條件｜希望花園')}
     <h2>夾在兩棟工廠之間的<br>一塊花園</h2>
-    <p class="lead">建築外框 60 × 30 m，北側離第七工廠約 4.64 m、南側離第四工廠約 5.75 m，東側約 7.24 m。<em>只有西側校內通路</em>能卸貨與吊裝。</p>
+    <p class="lead">建築外框 ${BW} × 30 m，北側離第七工廠約 4.64 m、南側離第四工廠約 5.75 m，東側約 ${EAST_GAP} m。<em>只有西側校內通路</em>能卸貨與吊裝。</p>
     <div class="rule"></div>
     <div class="stats">${stat('93,517', 'm²', '校地（全校同一基地）')}${stat('35 / 240', '%', '法定建蔽 / 容積')}${stat('≥ 50', '%', '綠覆率')}</div>
     <div class="legend" style="margin-top:16px"><span><i style="background:var(--green)"></i>南港站 → 校門 ${Math.round(routeLen.station / 10) * 10} m</span><span><i style="background:var(--blue)"></i>校門 → 大樓 ${Math.round(routeLen.gate / 10) * 10} m</span><span><i style="background:var(--accent)"></i>大樓 → 宿舍 ${Math.round(routeLen.dorm / 10) * 10} m</span></div>
@@ -989,7 +1045,7 @@ CH.forEach((c, i) => {
   b.innerHTML = `<span class="n">${String(i).padStart(2, '0')}</span><span class="t">${c.k}</span><span class="pg"></span>`;
   b.onclick = () => { go(i); poke(); }; nav.appendChild(b);
 });
-document.getElementById('srcnote').textContent = `模型：G3 量體（Dynamo 自動建模）｜地圖 © OpenStreetMap 貢獻者｜成本：G3 模型 ${SRC_QTY}，${PRICE_MONTH} 單價`;
+document.getElementById('srcnote').textContent = `模型：${g3.S ? 'G3 Revit 模型（自動建模，建築＋結構）' : 'G3 量體（Dynamo 自動建模）'}｜地圖 © OpenStreetMap 貢獻者｜成本：G3 模型 ${SRC_QTY}，${PRICE_MONTH} 單價`;
 
 let cur = -1, bldAlpha = 1, bldTarget = 1, explodeT = 0, explodeTarget = 0, sunAnim = null, sunHour = 6;
 // 切換 transparent 時要重新編譯 shader（three.js 的 OPAQUE 會把 alpha 固定為 1），否則會半透明不寫深度而破圖
