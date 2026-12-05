@@ -313,7 +313,11 @@ const X = g3Cost(GLINES, RATES);
 const lvOrder = x => /筏基|基礎/.test(x) ? -1000 : (m => !m ? 999 : m[1] ? -m[1] : m[2] ? +m[2] : 500)(String(x).match(/B(\d+)|(\d+)|R/i));
 const STAGES = (() => {
   const g = {};
-  for (const l of GLINES) (g[String(l.level || '').trim() || '未分區'] ??= []).push(l);
+  for (const l of GLINES) {
+    let lv = String(l.level || '').trim() || '未分區';
+    if (/樑|梁/.test(l.category || '') && /^(1F|1FL|FL1)$/i.test(lv)) lv = '基礎';   // 1F 的梁是筏基地梁
+    (g[lv] ??= []).push(l);
+  }
   let acc = 0;
   return Object.keys(g).sort((a, b) => lvOrder(a) - lvOrder(b) || a.localeCompare(b)).map(k => {
     const c = g3Cost(g[k], RATES);
@@ -957,7 +961,7 @@ const CH = [
     return `
     ${eb(14, '階段成本｜依施工順序')}
     <h2>從基礎到屋頂，<br>每一層花多少</h2>
-    <p class="lead">把 G3 的數量依樓層拆開，照<em>施工順序</em>排列，就知道每個階段要準備多少經費${top.level ? `；最高的是 ${top.level}，約 ${wan(top.sum)} 萬元` : ''}。</p>
+    <p class="lead">把 G3 的數量依樓層拆開（筏基含基礎版與地梁），照<em>施工順序</em>排列，就知道每個階段要準備多少經費${top.level ? `；最高的是 ${top.level}，約 ${wan(top.sum)} 萬元` : ''}。</p>
     <div class="rule"></div>
     <div class="bars">${STAGES.map(t => bar(t.level, t.sum, mx, wan(t.sum), t === top)).join('')}</div>
     <div class="legend"><span>單位 萬元</span></div>

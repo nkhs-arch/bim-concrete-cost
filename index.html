@@ -2256,6 +2256,7 @@
         }
 
         const FOUNDATION_LEVEL = /筏基|基礎|基腳|foundation|footing/i;
+        const GROUND_BEAM_LEVEL = /^(1F|1FL|FL1|1樓|GL)$/i;
         // 模板面積（m²）：梁、柱用類型尺寸推算，板、牆有面積欄就直接用；都沒有時用經驗值（est）
         function formworkOf(key, l, fw) {
             const v = toNumber(l.volume), area = toNumber(l.area), len = toNumber(l.length);
@@ -2335,9 +2336,11 @@
             for (const l of lines) {
                 const key = classify(l.category);
                 if (!key) continue;
-                const level0 = String(l.level || '').trim() || '未分區';
+                let level0 = String(l.level || '').trim() || '未分區';
+                // 階段成本：1F 的梁是地梁（筏基的一部分），歸到基礎階段
+                if (group === 'stage' && key === 'beams' && GROUND_BEAM_LEVEL.test(level0)) level0 = '基礎';
                 const groupOf = () => {
-                    const label = group === 'all' ? '整棟' : group === 'level' ? level0
+                    const label = group === 'all' ? '整棟' : group === 'level' || group === 'stage' ? level0
                         : group === 'category' ? KEY_LABEL[key] : `${level0}｜${KEY_LABEL[key]}`;
                     const sortKey = group === 'category' ? ord(key) : group === 'level-category' ? [level0, ord(key)] : level0;
                     return groups[label] ??= { label, sortKey, volume: 0, concrete: 0, rebarT: 0, rebarCost: 0, carbon: 0, concreteC: 0, rebarC: 0, fwC: 0, brickC: 0, fwM2: 0, fwCost: 0, brickM2: 0, brickPcs: 0, brickCost: 0 };
@@ -2409,7 +2412,7 @@
                 return;
             }
             document.getElementById('trend-icon').className = 'fa-solid fa-stairs mr-2 text-emerald-400';
-            set('trend-title', '階段成本（依施工順序：基礎 → 各樓層 → 屋頂）');
+            set('trend-title', '階段成本（依施工順序：基礎（含 1F 地梁）→ 各樓層 → 屋頂）');
             set('trend-desc', `${stageInfo?.version ? `目前模型 ${stageInfo.version} ` : ''}每一階段的成本與累計；項目依下方「計算成果與分區」的勾選`);
             set('trend-axis-left', '各階段成本 (萬元)'); set('trend-axis-right', '累計成本 (萬元)');
             set('trend-legend', (stageInfo?.parts || []).map(p => sw(p.color, p.label)).join('') + (stageInfo?.parts?.length ? sw('#f59e0b', '累計') : ''));
@@ -2518,7 +2521,7 @@
 
             const latest = data.versions[data.versions.length - 1];
             document.getElementById('zone-model').innerText = `以目前模型 ${latest.version} 計算。`;
-            renderStageChart(group === 'level' ? rows : computeZones(zoneLines, zoneCalc, 'level').rows,
+            renderStageChart(computeZones(zoneLines, zoneCalc, 'stage').rows,
                 { concrete: outputs.concrete, rebar: showRebar, formwork: showFw, brick: showBrick }, latest.version);
             const notes = [];
             if (!zoneRates && (outputs.formwork || outputs.brick)) notes.push('讀不到 data/rates.json，模板與磚無法計算。');
