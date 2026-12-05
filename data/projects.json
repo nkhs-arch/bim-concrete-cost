@@ -754,6 +754,36 @@
        "volume": 0,
        "area": 161.48,
        "length": 0
+      },
+      {
+       "category": "太陽能",
+       "level": "3F",
+       "type": "單晶矽光電板 590W",
+       "spec": "",
+       "count": 12,
+       "volume": 0,
+       "area": 31.0,
+       "length": 0
+      },
+      {
+       "category": "太陽能",
+       "level": "4F",
+       "type": "單晶矽光電板 590W",
+       "spec": "",
+       "count": 9,
+       "volume": 0,
+       "area": 23.25,
+       "length": 0
+      },
+      {
+       "category": "太陽能",
+       "level": "RF",
+       "type": "單晶矽光電板 590W",
+       "spec": "",
+       "count": 137,
+       "volume": 0,
+       "area": 353.91,
+       "length": 0
       }
      ],
      "name": "G3量體設計"

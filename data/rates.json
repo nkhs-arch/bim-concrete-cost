@@ -117,5 +117,25 @@
       "https://www.pro360.com.tw/guide/drainage_system"
     ],
     "base_period": "2026-09"
+  },
+  "solar": {
+    "panel_w": 590,
+    "cost_per_kwp": 65000,
+    "kwh_per_kwp": 875,
+    "fit": 4.0459,
+    "grid_ef": 0.467,
+    "keywords": [
+      "太陽能",
+      "光電",
+      "PV",
+      "solar"
+    ],
+    "price_note": "計算方式：片數 × 590 W × 建置費 65,000 元/kWp（RC 屋頂鋼構型）；北部每 kWp 年發電約 875 度，售電依經濟部能源署 115 年度屋頂型躉購費率（50~100 kW）4.0459 元/度，減碳依 114 年度電力排碳係數 0.467 kgCO₂e/度",
+    "price_sources": [
+      "太陽能專家 solarpower.tw（建置單價、北部年發電量）",
+      "經濟部能源署 115 年度再生能源電能躉購費率",
+      "經濟部能源署 114 年度電力排碳係數",
+      "Autodesk Forma 太陽能分析（排板位置）"
+    ]
   }
 }

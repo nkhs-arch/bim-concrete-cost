@@ -819,6 +819,7 @@
             if (extra.formwork) parts.push(['模板', extra.formwork]);
             if (extra.brick) parts.push(['磚', extra.brick]);
             if (extra.greening) parts.push(['綠化', extra.greening]);
+            if (extra.solar) parts.push(['太陽能', extra.solar]);
             document.getElementById('kpi-cost-label').innerText = `動態總估算成本（${parts.map(p => p[0]).join('＋')}）`;
             document.getElementById('kpi-cost').innerText = nt(parts.reduce((t, p) => t + p[1], 0));
             const costParts = parts.length > 1
@@ -1122,6 +1123,7 @@
         const AREA_ITEMS = ['面積', '面积', 'area'];
         // 順序有關係：「磚牆」要先判成磚，才不會被當成 RC 牆
         const CATEGORY_KEYWORDS = {
+            solar: ['太陽能', '太阳能', '光電', '光电', 'solar', 'photovoltaic'],
             greening: ['綠化', '绿化', '植栽', '景觀', '景观', 'planting', 'landscape'],
             bricks: ['磚', '砖', 'brick', 'masonry'],
             floors: ['樓板', '楼板', '板', 'floor', 'slab'],
@@ -1240,7 +1242,7 @@
                 line.volume += volume;
                 line.area += area;
                 line.length += length;
-                if (key === 'bricks' || key === 'greening') continue;   // 磚牆、綠化只算面積，不算混凝土
+                if (key === 'bricks' || key === 'greening' || key === 'solar') continue;   // 磚牆、綠化只算面積，太陽能算片數，不算混凝土
                 const el = elements[key] ??= { volume: 0, count: 0, grade, spec: esc(spec) || `${grade} kgf/cm² 預拌混凝土` };
                 el.volume += volume;
                 el.count += count;
@@ -1272,8 +1274,8 @@
             { key: 'area', label: '面積 (m²)', hint: '模板、磚牆用' },
             { key: 'length', label: '長度 (m)', hint: '模板用' },
         ];
-        const CANON_CATEGORY = { floors: '樓板', columns: '結構柱', beams: '結構樑', walls: '牆', bricks: '磚牆', greening: '綠化' };
-        const KEY_LABEL = { floors: '樓板', columns: '柱', beams: '梁', walls: 'RC 牆', bricks: '磚牆', greening: '綠化', skip: '不計算' };
+        const CANON_CATEGORY = { floors: '樓板', columns: '結構柱', beams: '結構樑', walls: '牆', bricks: '磚牆', greening: '綠化', solar: '太陽能' };
+        const KEY_LABEL = { floors: '樓板', columns: '柱', beams: '梁', walls: 'RC 牆', bricks: '磚牆', greening: '綠化', solar: '太陽能', skip: '不計算' };
         const MAPPING_LOCAL_KEY = 'bim-mapping-builtin';
 
         const emptyMapping = () => ({ sheet: 0, header: 0, columns: {}, fixed: '', categories: {}, types: {}, ratios: {} });
@@ -1464,7 +1466,7 @@
                     if (!m.columns.category) {
                         const warn = !m.fixed;
                         html += `<label class="flex items-center gap-2 mt-2 ${warn ? 'bg-amber-950/50 rounded px-1' : ''}"><span class="w-24 shrink-0 ${warn ? 'text-amber-300' : 'text-slate-300'}">整份都是</span>
-                            <select data-k="fixed" class="${sel}">${opt('', '請選擇', !m.fixed)}${['floors', 'columns', 'beams', 'walls', 'bricks', 'greening'].map(k => opt(k, KEY_LABEL[k], k === m.fixed)).join('')}</select>
+                            <select data-k="fixed" class="${sel}">${opt('', '請選擇', !m.fixed)}${['floors', 'columns', 'beams', 'walls', 'bricks', 'greening', 'solar'].map(k => opt(k, KEY_LABEL[k], k === m.fixed)).join('')}</select>
                             <span class="text-slate-500">檔案沒有類別欄，例如 Revit 的單一構件明細表</span></label>`;
                     }
 
@@ -1491,7 +1493,7 @@
                             const norm = customKey(t.key, t.raw);
                             const [cls, text] = STATUS[t.status];
                             let cell;
-                            if (!keys.length) cell = `<span class="text-slate-500">${t.key === 'bricks' ? '磚牆依面積計' : t.key === 'greening' ? '綠化依面積計' : '此類別目前不算鋼筋'}</span>`;
+                            if (!keys.length) cell = `<span class="text-slate-500">${t.key === 'bricks' ? '磚牆依面積計' : t.key === 'greening' ? '綠化依面積計' : t.key === 'solar' ? '太陽能依片數計' : '此類別目前不算鋼筋'}</span>`;
                             else {
                                 const current = custom ? '#custom' : (t.status === 'none' ? '' : t.to);
                                 cell = `<select data-type="${esc(t.id)}" class="${sel}">${t.status === 'none' ? opt('', '請選擇', true) : ''}`
@@ -2271,6 +2273,7 @@
             { key: 'formwork', label: '模板', icon: 'fa-border-all', color: 'text-sky-400' },
             { key: 'brick', label: '磚（含耗材）', icon: 'fa-cubes-stacked', color: 'text-rose-400' },
             { key: 'greening', label: '綠化', icon: 'fa-seedling', color: 'text-lime-400' },
+            { key: 'solar', label: '太陽能', icon: 'fa-solar-panel', color: 'text-yellow-300' },
             { key: 'carbon', label: '碳排放', icon: 'fa-leaf', color: 'text-emerald-400' },
         ];
         const OUTPUTS_KEY = 'bim-outputs';
@@ -2343,8 +2346,15 @@
             return { m2: area, cost: area * item.price, item };
         }
 
+        // 太陽能：片數 × 每片瓦數 → kWp × 建置單價；年發電 = kWp × 每 kWp 年發電量
+        function solarOf(l, so) {
+            const n = toNumber(l.count), w = +(String(l.type || '').match(/(\d{3})\s*W/i)?.[1] || so.panel_w);
+            const kwp = n * w / 1000, kwh = kwp * so.kwh_per_kwp;
+            return { n, kwp, kwh, cost: kwp * so.cost_per_kwp, income: kwh * so.fit, co2: kwh * so.grid_ef / 1000 };
+        }
+
         function readOutputs() {
-            const defaults = { concrete: true, rebar: true, carbon: true, formwork: true, brick: true, greening: true };
+            const defaults = { concrete: true, rebar: true, carbon: true, formwork: true, brick: true, greening: true, solar: true };
             try { const v = JSON.parse(localStorage.getItem(OUTPUTS_KEY) || 'null'); if (v) return { ...defaults, ...v }; } catch {}
             return defaults;
         }
@@ -2374,7 +2384,7 @@
             const rb = data.rebar_official || data.rebar;
             const cf = data.carbon_factors || {};
             const groups = {};
-            const ord = k => (k === 'bricks' ? 9 : k === 'greening' ? 10 : ORDER.indexOf(k));
+            const ord = k => (k === 'bricks' ? 9 : k === 'greening' ? 10 : k === 'solar' ? 11 : ORDER.indexOf(k));
             let missingRatio = false, fwEst = false, brickHalf = false;
             for (const l of lines) {
                 const key = classify(l.category);
@@ -2386,8 +2396,14 @@
                     const label = group === 'all' ? '整棟' : group === 'level' || group === 'stage' ? level0
                         : group === 'category' ? KEY_LABEL[key] : `${level0}｜${KEY_LABEL[key]}`;
                     const sortKey = group === 'category' ? ord(key) : group === 'level-category' ? [level0, ord(key)] : level0;
-                    return groups[label] ??= { label, sortKey, volume: 0, concrete: 0, rebarT: 0, rebarCost: 0, carbon: 0, concreteC: 0, rebarC: 0, fwC: 0, brickC: 0, fwM2: 0, fwCost: 0, brickM2: 0, brickPcs: 0, brickCost: 0, greenM2: 0, greenCost: 0 };
+                    return groups[label] ??= { label, sortKey, volume: 0, concrete: 0, rebarT: 0, rebarCost: 0, carbon: 0, concreteC: 0, rebarC: 0, fwC: 0, brickC: 0, fwM2: 0, fwCost: 0, brickM2: 0, brickPcs: 0, brickCost: 0, greenM2: 0, greenCost: 0, pvN: 0, pvKwp: 0, pvKwh: 0, pvCost: 0, pvIncome: 0, pvCo2: 0 };
                 };
+                if (key === 'solar') {
+                    if (!zoneRates?.solar) continue;
+                    const q = solarOf(l, zoneRates.solar), g = groupOf();
+                    g.pvN += q.n; g.pvKwp += q.kwp; g.pvKwh += q.kwh; g.pvCost += q.cost; g.pvIncome += q.income; g.pvCo2 += q.co2;
+                    continue;
+                }
                 if (key === 'greening') {
                     if (!zoneRates?.greening) continue;
                     const gq = greeningOf(l, zoneRates.greening), g = groupOf();
@@ -2427,7 +2443,7 @@
                 if (group === 'level-category') return levelSort(a.sortKey[0], b.sortKey[0]) || a.sortKey[1] - b.sortKey[1];
                 return levelSort(a.sortKey, b.sortKey);
             });
-            return { rows, missingRatio, fwEst, brickHalf, hasRebar: !!rb && lines.some(l => l.type), hasBrick: rows.some(r => r.brickM2 > 0), hasGreen: rows.some(r => r.greenM2 > 0) };
+            return { rows, missingRatio, fwEst, brickHalf, hasRebar: !!rb && lines.some(l => l.type), hasBrick: rows.some(r => r.brickM2 > 0), hasGreen: rows.some(r => r.greenM2 > 0), hasSolar: rows.some(r => r.pvN > 0) };
         }
 
         // ---------- 階段成本 / 版本比較（上方圖表二選一） ----------
@@ -2438,6 +2454,7 @@
             { key: 'formwork', label: '模板', field: 'fwCost', color: 'rgba(56, 189, 248, 0.55)' },
             { key: 'brick', label: '磚', field: 'brickCost', color: 'rgba(244, 63, 94, 0.6)' },
             { key: 'greening', label: '綠化', field: 'greenCost', color: 'rgba(132, 204, 22, 0.65)' },
+            { key: 'solar', label: '太陽能', field: 'pvCost', color: 'rgba(250, 204, 21, 0.7)' },
         ];
         const trendMode = () => { try { return localStorage.getItem(TREND_KEY) === 'version' ? 'version' : 'stage'; } catch { return 'stage'; } };
         let stageInfo = null;
@@ -2531,13 +2548,14 @@
             try { group = localStorage.getItem(ZONE_GROUP_KEY) || 'level'; } catch {}
             groupSel.value = group;
 
-            const { rows, missingRatio, fwEst, brickHalf, hasRebar, hasBrick, hasGreen } = computeZones(zoneLines, zoneCalc, group);
+            const { rows, missingRatio, fwEst, brickHalf, hasRebar, hasBrick, hasGreen, hasSolar } = computeZones(zoneLines, zoneCalc, group);
             const showRebar = outputs.rebar && hasRebar;
             const showFw = outputs.formwork && !!zoneRates;
             const showBrick = outputs.brick && !!zoneRates && hasBrick;
             const showGreen = outputs.greening && !!zoneRates?.greening && hasGreen;
+            const showSolar = outputs.solar && !!zoneRates?.solar && hasSolar;
             const num = (n, d = 0) => n.toLocaleString('en-US', { maximumFractionDigits: d });
-            const subtotal = r => (outputs.concrete ? r.concrete : 0) + (showRebar ? r.rebarCost : 0) + (showFw ? r.fwCost : 0) + (showBrick ? r.brickCost : 0) + (showGreen ? r.greenCost : 0);
+            const subtotal = r => (outputs.concrete ? r.concrete : 0) + (showRebar ? r.rebarCost : 0) + (showFw ? r.fwCost : 0) + (showBrick ? r.brickCost : 0) + (showGreen ? r.greenCost : 0) + (showSolar ? r.pvCost : 0);
             const cols = [
                 { h: '分區', cls: 'text-white font-medium', v: r => esc(r.label) },
                 { h: '體積 m³', right: true, cls: 'text-cyan-400', v: r => r.volume.toLocaleString('en-US', { maximumFractionDigits: 2 }) },
@@ -2551,23 +2569,26 @@
                 showBrick && { h: '磚牆', right: true, v: r => nt(r.brickCost) },
                 showGreen && { h: '綠化 m²', right: true, cls: 'text-lime-400', v: r => num(r.greenM2, 1) },
                 showGreen && { h: '綠化', right: true, v: r => nt(r.greenCost) },
-                (outputs.concrete || showRebar || showFw || showBrick || showGreen) && { h: '小計', right: true, cls: 'text-amber-300 font-semibold', v: r => nt(subtotal(r)) },
+                showSolar && { h: '光電板 片', right: true, cls: 'text-yellow-300', v: r => num(r.pvN) },
+                showSolar && { h: '太陽能', right: true, v: r => nt(r.pvCost) },
+                (outputs.concrete || showRebar || showFw || showBrick || showGreen || showSolar) && { h: '小計', right: true, cls: 'text-amber-300 font-semibold', v: r => nt(subtotal(r)) },
                 // 碳排：勾「碳排放」就把四種材料分開列，最後加總（不受上面成本勾選影響）
                 ...(outputs.carbon ? [
                     { h: '混凝土 tCO₂e', right: true, cls: 'text-emerald-400', v: r => r.concreteC.toFixed(1) },
                     hasRebar && { h: '鋼筋 tCO₂e', right: true, cls: 'text-emerald-400', v: r => r.rebarC.toFixed(1) },
                     zoneRates && { h: '模板 tCO₂e', right: true, cls: 'text-emerald-400', v: r => r.fwC.toFixed(1) },
                     zoneRates && hasBrick && { h: '磚 tCO₂e', right: true, cls: 'text-emerald-400', v: r => r.brickC.toFixed(1) },
+                    showSolar && { h: '光電年減碳 t', right: true, cls: 'text-yellow-300', v: r => r.pvCo2.toFixed(1) },
                     { h: '碳排合計', right: true, cls: 'text-emerald-300 font-semibold', v: r => (r.concreteC + (hasRebar ? r.rebarC : 0) + (zoneRates ? r.fwC : 0) + (hasBrick ? r.brickC : 0)).toFixed(1) },
                 ] : []),
             ].filter(Boolean);
             const td = (c, x) => `<td class="p-2.5 ${c.right ? 'text-right font-mono' : ''} ${c.cls || ''}">${c.v(x)}</td>`;
             document.getElementById('zone-head').innerHTML = `<tr>${cols.map(c => `<th class="p-2.5 ${c.right ? 'text-right' : ''}">${c.h}</th>`).join('')}</tr>`;
             document.getElementById('zone-body').innerHTML = rows.map(r => `<tr class="hover:bg-dark-hover transition">${cols.map(c => td(c, r)).join('')}</tr>`).join('');
-            const SUM_KEYS = ['volume', 'concrete', 'rebarT', 'rebarCost', 'carbon', 'concreteC', 'rebarC', 'fwC', 'brickC', 'fwM2', 'fwCost', 'brickM2', 'brickPcs', 'brickCost', 'greenM2', 'greenCost'];
+            const SUM_KEYS = ['volume', 'concrete', 'rebarT', 'rebarCost', 'carbon', 'concreteC', 'rebarC', 'fwC', 'brickC', 'fwM2', 'fwCost', 'brickM2', 'brickPcs', 'brickCost', 'greenM2', 'greenCost', 'pvN', 'pvKwp', 'pvKwh', 'pvCost', 'pvIncome', 'pvCo2'];
             const total = rows.reduce((t, r) => { for (const k of SUM_KEYS) t[k] += r[k]; return t; },
                 { label: '合計', ...Object.fromEntries(SUM_KEYS.map(k => [k, 0])) });
-            zoneExtra = { formwork: showFw ? total.fwCost : 0, brick: showBrick ? total.brickCost : 0, greening: showGreen ? total.greenCost : 0,
+            zoneExtra = { formwork: showFw ? total.fwCost : 0, brick: showBrick ? total.brickCost : 0, greening: showGreen ? total.greenCost : 0, solar: showSolar ? total.pvCost : 0,
                 fwM2: total.fwM2, fwC: zoneRates ? total.fwC : 0, brickPcs: total.brickPcs, brickM2: total.brickM2, brickC: zoneRates ? total.brickC : 0 };
             renderCostKpi();
             document.getElementById('zone-foot').innerHTML = rows.length > 1 ? `<tr>${cols.map(c => td(c, total)).join('')}</tr>` : '';
@@ -2575,7 +2596,7 @@
             const latest = data.versions[data.versions.length - 1];
             document.getElementById('zone-model').innerText = `以目前模型 ${latest.version} 計算。`;
             renderStageChart(computeZones(zoneLines, zoneCalc, 'stage').rows,
-                { concrete: outputs.concrete, rebar: showRebar, formwork: showFw, brick: showBrick, greening: showGreen }, latest.version);
+                { concrete: outputs.concrete, rebar: showRebar, formwork: showFw, brick: showBrick, greening: showGreen, solar: showSolar }, latest.version);
             const notes = [];
             if (!zoneRates && (outputs.formwork || outputs.brick)) notes.push('讀不到 data/rates.json，模板與磚無法計算。');
             if (group.startsWith('level') && rows.some(r => r.label.startsWith('未分區'))) notes.push('「未分區」是檔案裡沒有樓層／位置資料的構件；Takeoff 匯出時可在計量套件加上「位置」或「樓層」。');
@@ -2586,6 +2607,7 @@
             if (showBrick) notes.push(`磚牆：1/2B 每 m² ${zoneRates.brick.half.pieces} 塊、砂漿 ${zoneRates.brick.half.mortar_m3} m³；1B 每 m² ${zoneRates.brick.full.pieces} 塊、砂漿 ${zoneRates.brick.full.mortar_m3} m³。${zoneRates.brick.price_note}。`
                 + (brickHalf ? '類型讀不出牆厚的磚牆以 1/2B 計。' : ''));
             if (showGreen) notes.push(`綠化：模型景觀面積 × 單價（${zoneRates.greening.items.map(it => `${it.label} ${nt(it.price)}/m²`).join('、')}）。${zoneRates.greening.price_note}。`);
+            if (showSolar) notes.push(`太陽能：${num(total.pvN)} 片、${num(total.pvKwp, 1)} kWp，一年約發 ${num(total.pvKwh)} 度、售電 ${nt(total.pvIncome)}、減碳 ${total.pvCo2.toFixed(1)} t，約 ${(total.pvCost / total.pvIncome).toFixed(0)} 年回收。${zoneRates.solar.price_note}。資料來源：${zoneRates.solar.price_sources.join('；')}。`);
             if (outputs.brick && zoneRates && !hasBrick) notes.push('這個檔案沒有磚牆（類別名稱含「磚」）。');
             const idxNote = (kind, label, unitPrice, unit) => {
                 const r = rateIndex(kind);
