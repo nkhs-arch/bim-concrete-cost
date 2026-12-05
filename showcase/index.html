@@ -274,7 +274,7 @@ const PROJ = (PROJS?.projects || []).find(p => p.id === G3_PROJECT.id) || (PROJS
 const PV = PROJ ? PROJ.versions[PROJ.versions.length - 1] : null;
 const GLINES = PV ? PV.lines : [];
 function g3Cost(lines, rates) {
-  const out = { vol: 0, conc: 0, concC: 0, rebarT: 0, rebarCost: 0, rebarC: 0, rebarWalls: false, fwM2: 0, fwCost: 0, fwC: 0, brPcs: 0, brCost: 0, brC: 0, byCat: {} };
+  const out = { vol: 0, conc: 0, concC: 0, rebarT: 0, rebarCost: 0, rebarC: 0, rebarWalls: false, fwM2: 0, fwCost: 0, fwC: 0, brPcs: 0, brCost: 0, brC: 0, grM2: 0, grCost: 0, byCat: {} };
   const ratio = kind => {
     const e = D?.calc?.extra_index?.[kind], base = rates?.[kind]?.base_period;
     if (!e?.series || !e.series[base]) return 1;
@@ -290,6 +290,12 @@ function g3Cost(lines, rates) {
   for (const l of lines) {
     const cat = l.category || '', type = l.type || '', v = +l.volume || 0, a = +l.area || 0, n = Math.max(+l.count || 1, 1);
     const wh = type.match(/(\d+(?:\.\d+)?)\s*[xX×]\s*(\d+(?:\.\d+)?)/), th = type.match(/(\d+(?:\.\d+)?)\s*cm/i);
+    if (/綠化|植栽|景觀/.test(cat)) {   // 綠化：面積 × rates.json 依類型的單價
+      const gr = rates?.greening; if (!gr) continue;
+      const it = gr.items.find(x => x.keywords.some(k => `${type} ${l.spec || ''}`.includes(k))) || gr.items.find(x => x.key === gr.default);
+      out.grM2 += a; out.grCost += a * it.price;
+      continue;
+    }
     if (/磚/.test(cat)) {
       if (!br) continue;
       const t = th ? +th[1] : 12, spec = t >= br.full_from_cm ? br.full : br.half;
@@ -347,8 +353,8 @@ const STAGES = (() => {
   return Object.keys(g).sort((a, b) => lvOrder(a) - lvOrder(b) || a.localeCompare(b)).map(k => {
     const c = g3Cost(g[k], RATES);
     const st = { level: /筏基|基礎/.test(k) ? '基礎' : k.replace(/^FL(\d+)$/i, '$1F').replace(/^(\d+)FL$/i, '$1F').replace(/^RFL$/i, 'RF'),
-      conc: c.conc, rebar: c.rebarCost, fw: c.fwCost, br: c.brCost };
-    st.sum = st.conc + st.rebar + st.fw + st.br; st.acc = (acc += st.sum);
+      conc: c.conc, rebar: c.rebarCost, fw: c.fwCost, br: c.brCost, gr: c.grCost };
+    st.sum = st.conc + st.rebar + st.fw + st.br + st.gr; st.acc = (acc += st.sum);
     return st;
   });
 })();
@@ -926,7 +932,7 @@ function sparkSVG() {
 }
 
 const totalCarbon = X.concC + (SHOW_REBAR ? X.rebarC : 0) + X.fwC + X.brC;
-const COSTS = [['混凝土', X.conc], ['鋼筋', SHOW_REBAR ? X.rebarCost : 0], ['模板', X.fwCost], ['紅磚', X.brCost]].filter(c => c[1] > 0);
+const COSTS = [['混凝土', X.conc], ['鋼筋', SHOW_REBAR ? X.rebarCost : 0], ['模板', X.fwCost], ['紅磚', X.brCost], ['綠化', X.grCost]].filter(c => c[1] > 0);
 const costTotal = COSTS.reduce((t, c) => t + c[1], 0);
 const els = V.elements || {};
 const volMax = Math.max(...['floors', 'columns', 'beams'].map(k => (els[k] || {}).volume || 0));
@@ -1047,14 +1053,14 @@ const CH = [
   { k: '工程成本', cam: [55, 22, 168, 0, 8, 0], sets: [], xray: true, slabHL: true, html: () => `
     ${eb(11, '工程成本｜' + COSTS.map(c => c[0]).join('・'))}
     <h2>結構工程<br>約 ${wan(costTotal)} 萬元</h2>
-    <p class="lead">${Object.entries(X.byCat).map(([k, v]) => `${k} ${fmt(v)}`).join('、')}，共 <em>${fmt(X.vol, 1)} m³</em> 混凝土 × 北區 ${PRICE_MONTH} 單價每 m³ ${fmt(PRICE280)} 元${SHOW_REBAR ? `；鋼筋依鋼筋比（加 10% 損耗）共 ${fmt(X.rebarT, 1)} 噸，SD420W 每噸 ${fmt(R.price)} 元` : ''}；模板依模型面積計算 ${fmt(X.fwM2)} m²${X.brPcs ? `；紅磚 ${fmt(X.brPcs)} 塊（含砂漿）` : ''}。</p>
+    <p class="lead">${Object.entries(X.byCat).map(([k, v]) => `${k} ${fmt(v)}`).join('、')}，共 <em>${fmt(X.vol, 1)} m³</em> 混凝土 × 北區 ${PRICE_MONTH} 單價每 m³ ${fmt(PRICE280)} 元${SHOW_REBAR ? `；鋼筋依鋼筋比（加 10% 損耗）共 ${fmt(X.rebarT, 1)} 噸，SD420W 每噸 ${fmt(R.price)} 元` : ''}；模板依模型面積計算 ${fmt(X.fwM2)} m²${X.brPcs ? `；紅磚 ${fmt(X.brPcs)} 塊（含砂漿）` : ''}${X.grM2 ? `；退台與屋頂綠化 ${fmt(X.grM2)} m²（佛甲草、草坪、灌木、木平台、透水步道）` : ''}。</p>
     <div class="rule"></div>
     <div class="bars">
       ${COSTS.map((c, i) => bar(c[0], c[1], Math.max(...COSTS.map(x => x[1])), wan(c[1]), i === 0)).join('')}
     </div>
     <div class="legend"><span>單位 萬元</span></div>
     <div class="stats">${stat(wan(costTotal), '萬', '合計', true)}${stat(fmt(X.fwM2), 'm²', '模板')}</div>
-    <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）。</p>` },
+    <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）${X.grM2 ? '；綠化單價：新北市政府環保局《參與式屋頂農場技術手冊》、PRO360 達人網報價彙整（www.pro360.com.tw）' : ''}。</p>` },
 
   { k: '單價走勢', cam: [170, 24, 184, 0, 8, 0], rot: true, sets: [], xray: true, html: () => `
     ${eb(12, '單價走勢｜同一個模型 × 每個月的單價')}
@@ -1095,7 +1101,7 @@ const CH = [
 
   { k: '階段成本', cam: [-60, 30, 176, 0, 8, 0], sets: [], explode: true, xray: true, html: () => {
     const mx = Math.max(...STAGES.map(t => t.sum)), top = STAGES.reduce((x, y) => y.sum > x.sum ? y : x, STAGES[0] || {});
-    const hasR = STAGES.some(t => t.rebar), hasB = STAGES.some(t => t.br);
+    const hasR = STAGES.some(t => t.rebar), hasB = STAGES.some(t => t.br), hasG = STAGES.some(t => t.gr);
     return `
     ${eb(g3.M ? 15 : 14, '階段成本｜依施工順序')}
     <h2>從基礎到屋頂，<br>每一層花多少</h2>
@@ -1103,8 +1109,8 @@ const CH = [
     <div class="rule"></div>
     <div class="bars">${STAGES.map(t => bar(t.level, t.sum, mx, wan(t.sum), t === top)).join('')}</div>
     <div class="legend"><span>單位 萬元</span></div>
-    <table class="cmp"><thead><tr><th>階段</th><th>混凝土</th>${hasR ? '<th>鋼筋</th>' : ''}<th>模板</th>${hasB ? '<th>紅磚</th>' : ''}<th>累計</th></tr></thead><tbody>
-      ${STAGES.map(t => `<tr><td>${t.level}</td><td>${wan(t.conc)}</td>${hasR ? `<td>${wan(t.rebar)}</td>` : ''}<td>${wan(t.fw)}</td>${hasB ? `<td>${wan(t.br)}</td>` : ''}<td class="win">${wan(t.acc)}</td></tr>`).join('')}
+    <table class="cmp"><thead><tr><th>階段</th><th>混凝土</th>${hasR ? '<th>鋼筋</th>' : ''}<th>模板</th>${hasB ? '<th>紅磚</th>' : ''}${hasG ? '<th>綠化</th>' : ''}<th>累計</th></tr></thead><tbody>
+      ${STAGES.map(t => `<tr><td>${t.level}</td><td>${wan(t.conc)}</td>${hasR ? `<td>${wan(t.rebar)}</td>` : ''}<td>${wan(t.fw)}</td>${hasB ? `<td>${wan(t.br)}</td>` : ''}${hasG ? `<td>${wan(t.gr)}</td>` : ''}<td class="win">${wan(t.acc)}</td></tr>`).join('')}
     </tbody></table>
     <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}），單價同 11 工程成本。</p>`; } },
 

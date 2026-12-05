@@ -47,5 +47,75 @@
       "mortar_per_m3": 452.5,
       "note": "紅磚 0.45 kgCO₂e / 塊（LEBR 2025 年版 P-LCC「紅磚（20*9.5*5cm）」）、1:3 水泥砂漿 452.5 kgCO₂e / m³（由「1:3 水泥砂漿粉刷 2cm 厚」9.05 kgCO₂e/m² 換算）"
     }
+  },
+  "greening": {
+    "default": "lawn",
+    "items": [
+      {
+        "key": "sedum",
+        "label": "佛甲草薄層",
+        "keywords": [
+          "薄層",
+          "佛甲草",
+          "sedum"
+        ],
+        "price": 2185,
+        "basis": "薄層種植區約 1,278 元/m²（新北市政府環保局《參與式屋頂農場技術手冊》）＋阻根防水 907 元/m²（PRO360 阻根膜 $3,000～15,000/坪取低值）"
+      },
+      {
+        "key": "lawn",
+        "label": "草坪",
+        "keywords": [
+          "草坪",
+          "草皮",
+          "lawn"
+        ],
+        "price": 3327,
+        "basis": "園藝施工 2,420 元/m²（PRO360 園藝施工 $8,000～15,000/坪取低值）＋阻根防水 907 元/m²"
+      },
+      {
+        "key": "shrub",
+        "label": "灌木花台",
+        "keywords": [
+          "灌木",
+          "花台",
+          "shrub"
+        ],
+        "price": 3327,
+        "basis": "園藝施工 2,420 元/m²（同上）＋阻根防水 907 元/m²"
+      },
+      {
+        "key": "deck",
+        "label": "木平台",
+        "keywords": [
+          "木平台",
+          "塑木",
+          "棧板",
+          "deck"
+        ],
+        "price": 3630,
+        "basis": "戶外塑木地板含架高、施工 $12,000～15,000/坪取低值（PRO360，2025-06）"
+      },
+      {
+        "key": "paving",
+        "label": "透水步道",
+        "keywords": [
+          "步道",
+          "透水磚",
+          "paving"
+        ],
+        "price": 1059,
+        "basis": "透水磚連工帶料 $3,500～6,000/坪取低值（PRO360，2026-09）"
+      }
+    ],
+    "price_note": "綠化單價：佛甲草薄層 = 薄層種植區 1,278 元/m²（新北市環保局屋頂農場技術手冊）＋阻根防水 907 元/m²；草坪、灌木花台 = 園藝施工 2,420 元/m²＋阻根防水；木平台 3,630 元/m²、透水步道 1,059 元/m²（PRO360 報價彙整取低值）",
+    "price_sources": [
+      "https://www.epd.ntpc.gov.tw/UploadFile/DownloadArea/20251015172945191654.pdf",
+      "https://www.pro360.com.tw/guide/rooftop_garden_cost_detached_house",
+      "https://www.pro360.com.tw/price/landscape_architcet",
+      "https://www.pro360.com.tw/price/wood_plastic_floor",
+      "https://www.pro360.com.tw/guide/drainage_system"
+    ],
+    "base_period": "2026-09"
   }
 }
