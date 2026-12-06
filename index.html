@@ -2375,7 +2375,9 @@
             const pieces = area * spec.pieces * (1 + br.loss_rate);
             const mortar = area * spec.mortar_m3 * (1 + br.loss_rate);
             const kg = pieces * (br.carbon?.per_piece || 0) + mortar * (br.carbon?.mortar_per_m3 || 0);
-            return { m2: area, pieces, mortar, kg, cost: pieces * br.brick_price + mortar * br.mortar_price + area * (br.labor_per_m2 || 0), assumedHalf: !t };
+            const cost = spec.price_m2 ? area * spec.price_m2 * (br.ratio || 1)   // 工程會「砌紅磚」連工帶料每 m² 單價
+                : (pieces * br.brick_price + mortar * br.mortar_price + area * (br.labor_per_m2 || 0)) * (br.ratio || 1);
+            return { m2: area, pieces, mortar, kg, cost, assumedHalf: !t };
         }
 
         // 綠化：面積 × 依類型名稱對到的單價（rates.json greening.items，依關鍵字比對）
@@ -2452,7 +2454,7 @@
                 }
                 if (key === 'bricks') {
                     if (!zoneRates) continue;
-                    const b = brickOf(l, { ...zoneRates.brick, brick_price: zoneRates.brick.brick_price * rateIndex('brick').ratio });
+                    const b = brickOf(l, { ...zoneRates.brick, ratio: rateIndex('brick').ratio });
                     const g = groupOf();
                     g.brickM2 += b.m2; g.brickPcs += b.pieces; g.brickCost += b.cost; g.brickC += b.kg / 1000;
                     if (b.assumedHalf && b.m2) brickHalf = true;
@@ -2645,7 +2647,7 @@
             if (outputs.rebar && !hasRebar) notes.push('這個檔案沒有類型欄，算不了鋼筋。');
             if (showFw) notes.push(`模板：梁 = 長度 ×（底寬 ＋ 2 × (梁深 − 板厚 ${zoneRates.formwork.slab_thickness_cm} cm)），長度 = 體積 ÷ 斷面；柱 = 周長 × 高度；板 = 底面積（筏基只算四周側模）；RC 牆 = 兩面面積。${zoneRates.formwork.price_note}。`
                 + (fwEst ? `部分構件沒有類型尺寸或面積，以經驗值估算（${Object.entries(zoneRates.formwork.fallback_ratio).map(([k, v]) => `${KEY_LABEL[k]} ${v}`).join('、')} m²/m³）。` : ''));
-            if (showBrick) notes.push(`磚牆：1/2B 每 m² ${zoneRates.brick.half.pieces} 塊、砂漿 ${zoneRates.brick.half.mortar_m3} m³；1B 每 m² ${zoneRates.brick.full.pieces} 塊、砂漿 ${zoneRates.brick.full.mortar_m3} m³。${zoneRates.brick.price_note}。`
+            if (showBrick) notes.push(`磚牆：成本 = 牆面積 × 每 m² 單價（12 cm 以下 1/2B、${zoneRates.brick.full_from_cm} cm 以上 1B）；碳排用 1/2B 每 m² ${zoneRates.brick.half.pieces} 塊、砂漿 ${zoneRates.brick.half.mortar_m3} m³，1B 每 m² ${zoneRates.brick.full.pieces} 塊、砂漿 ${zoneRates.brick.full.mortar_m3} m³。${zoneRates.brick.price_note}。`
                 + (brickHalf ? '類型讀不出牆厚的磚牆以 1/2B 計。' : ''));
             if (showGreen) notes.push(`綠化：模型景觀面積 × 單價（${zoneRates.greening.items.map(it => `${it.label} ${nt(it.price)}/m²`).join('、')}）。${zoneRates.greening.price_note}。`);
             if (showSolar) notes.push(`太陽能：${num(total.pvN)} 片、${num(total.pvKwp, 1)} kWp，一年約發 ${num(total.pvKwh)} 度、售電 ${nt(total.pvIncome)}、減碳 ${total.pvCo2.toFixed(1)} t，約 ${(total.pvCost / total.pvIncome).toFixed(0)} 年回收。${zoneRates.solar.price_note}。資料來源：${zoneRates.solar.price_sources.join('；')}。`);
@@ -2655,7 +2657,7 @@
                 return r.from ? `${label}依主計總處「${r.name}」指數調整（${r.base} ${r.from} → ${r.latest} ${r.to}），目前 NT$ ${(unitPrice * r.ratio).toLocaleString('en-US', { maximumFractionDigits: 1 })} / ${unit}`
                     : `${label}單價未依指數調整（${r.missingBase ? '指數沒有基準月份' : '尚無指數資料'}）`;
             };
-            if (showFw || showBrick) notes.push([showFw && idxNote('formwork', '模板', zoneRates.formwork.price, 'm²'), showBrick && idxNote('brick', '紅磚', zoneRates.brick.brick_price, '塊')].filter(Boolean).join('；')
+            if (showFw || showBrick) notes.push([showFw && idxNote('formwork', '模板', zoneRates.formwork.price, 'm²'), showBrick && idxNote('brick', '砌紅磚 1/2B', zoneRates.brick.half.price_m2 || zoneRates.brick.brick_price, zoneRates.brick.half.price_m2 ? 'm²' : '塊')].filter(Boolean).join('；')
                 + '。基準價見 data/rates.json。');
             notes.push(`碳排分列混凝土、鋼筋、模板、磚再加總，係數採建研所 LEBR 2025 年版（模板、磚的碳排不受上面成本勾選影響）；單價、鋼筋比與下方各區相同。`);
             document.getElementById('zone-note').innerText = notes.join(' ');

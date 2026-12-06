@@ -22,26 +22,28 @@
     "half": {
       "label": "1/2B（12 cm）",
       "pieces": 64,
-      "mortar_m3": 0.027
+      "mortar_m3": 0.027,
+      "price_m2": 1125,
+      "pcces": "0421100202"
     },
     "full": {
       "label": "1B（24 cm）",
       "pieces": 128,
-      "mortar_m3": 0.06
+      "mortar_m3": 0.06,
+      "price_m2": 1700,
+      "pcces": "0421100302"
     },
     "full_from_cm": 20,
     "loss_rate": 0.05,
     "brick_price": 15,
-    "mortar_price": 3000,
+    "mortar_price": 3040,
     "labor_per_m2": 0,
-    "price_note": "紅磚基準 NT$ 15 / 塊（2025-06 PRO360 報價彙整「泥作紅磚 $15～20/塊」取低值）、1:3 水泥砂漿 NT$ 3,000 / m³（假設），不含砌磚工資；損耗 5%",
+    "price_note": "砌紅磚（連工帶料，含砂漿、損耗）1/2B NT$ 1,125 / m²、1B NT$ 1,700 / m²；資料來源：工程會公共工程價格資料庫「砌紅磚」0421100202、0421100302，北部地區預算價格平均",
     "price_sources": [
-      "https://www.pro360.com.tw/price/cement_concrete",
-      "https://www.pro360.com.tw/price/red_brick_wall",
-      "https://diy.greenleaf168.tw/how-much-does-a-brick-wall-cost-per-square-meter/"
+      "工程會公共工程價格資料庫 第 04211 章 砌紅磚（pcic.pcc.gov.tw）"
     ],
-    "price_compare": "參考：砌紅磚牆連工帶料 1/2B 約 NT$ 4,000～5,000/坪（≈ 1,210～1,520/m²）、1B 約 5,000～7,000/坪，不含打底、粉光",
-    "base_period": "2025-06",
+    "price_compare": "參考：工程會同資料庫「水泥砂漿 1:3 連工帶料」0406130103 北部預算價 NT$ 3,040 / m³",
+    "base_period": "2026-10",
     "carbon": {
       "per_piece": 0.45,
       "mortar_per_m3": 452.5,

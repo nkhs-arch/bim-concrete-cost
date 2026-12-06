@@ -286,7 +286,7 @@ const PROJ = (PROJS?.projects || []).find(p => p.id === G3_PROJECT.id) || (PROJS
 const PV = PROJ ? PROJ.versions[PROJ.versions.length - 1] : null;
 const GLINES = PV ? PV.lines : [];
 function g3Cost(lines, rates) {
-  const out = { vol: 0, conc: 0, concC: 0, rebarT: 0, rebarCost: 0, rebarC: 0, rebarWalls: false, fwM2: 0, fwCost: 0, fwC: 0, brPcs: 0, brCost: 0, brC: 0, grM2: 0, grCost: 0, byCat: {} };
+  const out = { vol: 0, conc: 0, concC: 0, rebarT: 0, rebarCost: 0, rebarC: 0, rebarWalls: false, fwM2: 0, fwCost: 0, fwC: 0, brPcs: 0, brM2: 0, brCost: 0, brC: 0, grM2: 0, grCost: 0, byCat: {} };
   const ratio = kind => {
     const e = D?.calc?.extra_index?.[kind], base = rates?.[kind]?.base_period;
     if (!e?.series || !e.series[base]) return 1;
@@ -313,8 +313,8 @@ function g3Cost(lines, rates) {
       if (!br) continue;
       const t = th ? +th[1] : 12, spec = t >= br.full_from_cm ? br.full : br.half;
       const area = a || v / (t / 100), pcs = area * spec.pieces * (1 + br.loss_rate), mortar = area * spec.mortar_m3 * (1 + br.loss_rate);
-      out.brPcs += pcs;
-      out.brCost += (pcs * br.brick_price + mortar * br.mortar_price) * ratio('brick');
+      out.brPcs += pcs; out.brM2 += area;
+      out.brCost += (spec.price_m2 ? area * spec.price_m2 : pcs * br.brick_price + mortar * br.mortar_price) * ratio('brick');   // 工程會「砌紅磚」連工帶料每 m²
       out.brC += (pcs * br.carbon.per_piece + mortar * br.carbon.mortar_per_m3) / 1000;
       continue;
     }
@@ -1158,14 +1158,14 @@ const CH = [
   { k: '工程成本', cam: [55, 22, 168, 0, 8, 0], sets: [], xray: true, slabHL: true, html: () => `
     ${eb(10, '工程成本｜' + COSTS.map(c => c[0]).join('・'))}
     <h2>工程總成本<br>約 ${wan(costTotal)} 萬元</h2>
-    <p class="lead">${Object.entries(X.byCat).map(([k, v]) => `${k} ${fmt(v)}`).join('、')}，共 <em>${fmt(X.vol, 1)} m³</em> 混凝土 × 北區 ${PRICE_MONTH} 單價每 m³ ${fmt(PRICE280)} 元${SHOW_REBAR ? `；鋼筋依鋼筋比（加 10% 損耗）共 ${fmt(X.rebarT, 1)} 噸，SD420W 每噸 ${fmt(R.price)} 元` : ''}；模板依模型面積計算 ${fmt(X.fwM2)} m²${X.brPcs ? `；紅磚 ${fmt(X.brPcs)} 塊（含砂漿）` : ''}${X.grM2 ? `；退台與屋頂綠化 ${fmt(X.grM2)} m²（佛甲草、草坪、灌木、木平台、透水步道）` : ''}${SOLAR ? `；太陽能光電 ${fmt(SOLAR.kwp, 1)} kWp（${SOLAR.n} 片）` : ''}。</p>
+    <p class="lead">${Object.entries(X.byCat).map(([k, v]) => `${k} ${fmt(v)}`).join('、')}，共 <em>${fmt(X.vol, 1)} m³</em> 混凝土 × 北區 ${PRICE_MONTH} 單價每 m³ ${fmt(PRICE280)} 元${SHOW_REBAR ? `；鋼筋依鋼筋比（加 10% 損耗）共 ${fmt(X.rebarT, 1)} 噸，SD420W 每噸 ${fmt(R.price)} 元` : ''}；模板依模型面積計算 ${fmt(X.fwM2)} m²${X.brM2 ? `；紅磚牆 ${fmt(X.brM2)} m²（連工帶料）` : ''}${X.grM2 ? `；退台與屋頂綠化 ${fmt(X.grM2)} m²（佛甲草、草坪、灌木、木平台、透水步道）` : ''}${SOLAR ? `；太陽能光電 ${fmt(SOLAR.kwp, 1)} kWp（${SOLAR.n} 片）` : ''}。</p>
     <div class="rule"></div>
     <div class="bars">
       ${COSTS.map((c, i) => bar(c[0], c[1], Math.max(...COSTS.map(x => x[1])), wan(c[1]), i === 0)).join('')}
     </div>
     <div class="legend"><span>單位 萬元</span></div>
     <div class="stats">${stat(wan(costTotal), '萬', '合計', true)}${stat(fmt(X.vol, 1), 'm³', '混凝土')}</div>
-    <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格、公共工程價格資料庫「普通模板」（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）${X.grM2 ? '；綠化單價：新北市政府環保局《參與式屋頂農場技術手冊》、PRO360 達人網報價彙整（www.pro360.com.tw）' : ''}${SOLAR ? '；太陽能期初設置成本：經濟部能源署 115 年度再生能源電能躉購費率審定會' : ''}。</p>` },
+    <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格、公共工程價格資料庫「普通模板」「砌紅磚」（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）${X.grM2 ? '；綠化單價：新北市政府環保局《參與式屋頂農場技術手冊》、PRO360 達人網報價彙整（www.pro360.com.tw）' : ''}${SOLAR ? '；太陽能期初設置成本：經濟部能源署 115 年度再生能源電能躉購費率審定會' : ''}。</p>` },
 
   { k: '單價走勢', cam: [170, 24, 184, 0, 8, 0], rot: true, sets: [], xray: true, html: () => `
     ${eb(11, '單價走勢｜混凝土・鋼筋・模板・紅磚')}
