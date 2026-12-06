@@ -1262,8 +1262,8 @@ const CH = [
     </div>
     <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）；成本網站 github.com/nkhs-arch/bim-concrete-cost。</p>` },
 
-  { k: '工程成本', cam: [55, 22, 168, 0, 8, 0], sets: [], xray: true, slabHL: true, html: () => `
-    ${eb(10, '工程成本｜' + COSTS.map(c => c[0]).join('・'))}
+  { k: '建材成本', cam: [55, 22, 168, 0, 8, 0], sets: [], xray: true, slabHL: true, html: () => `
+    ${eb(10, '建材成本｜' + COSTS.map(c => c[0]).join('・'))}
     <h2>結構與主要建材成本<br>約 ${wan(costTotal)} 萬元</h2>
     <p class="lead">${Object.entries(X.byCat).map(([k, v]) => `${k} ${fmt(v)}`).join('、')}，共 <em>${fmt(X.vol, 1)} m³</em> 混凝土 × 北區 ${PRICE_MONTH} 單價每 m³ ${fmt(PRICE280)} 元${SHOW_REBAR ? `；鋼筋依鋼筋比（加 10% 損耗）共 ${fmt(X.rebarT, 1)} 噸，SD420W 每噸 ${fmt(R.price)} 元` : ''}；模板依模型面積計算 ${fmt(X.fwM2)} m²${X.brM2 ? `；紅磚牆 ${fmt(X.brM2)} m²（連工帶料）` : ''}${X.grM2 ? `；退台與屋頂綠化 ${fmt(X.grM2)} m²（佛甲草、草坪、灌木、木平台、透水步道）` : ''}${SOLAR ? `；太陽能光電 ${fmt(SOLAR.kwp, 1)} kWp（${SOLAR.n} 片）` : ''}。</p>
     <div class="rule"></div>
@@ -1274,8 +1274,23 @@ const CH = [
     <div class="stats">${stat(wan(costTotal), '萬', '合計', true)}${stat(fmt(X.vol, 1), 'm³', '混凝土')}</div>
     <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格、公共工程價格資料庫「普通模板」「砌紅磚」（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）${X.grM2 ? '；綠化單價：新北市政府環保局《參與式屋頂農場技術手冊》、PRO360 達人網報價彙整（www.pro360.com.tw）' : ''}${SOLAR ? '；太陽能期初設置成本：經濟部能源署 115 年度再生能源電能躉購費率審定會' : ''}。</p>` },
 
+  { k: '階段成本', cam: [-60, 30, 176, 0, 8, 0], sets: [], explode: true, xray: true, html: () => {
+    const mx = Math.max(...STAGES.map(t => t.sum)), top = STAGES.reduce((x, y) => y.sum > x.sum ? y : x, STAGES[0] || {});
+    const hasR = STAGES.some(t => t.rebar), hasB = STAGES.some(t => t.br), hasG = STAGES.some(t => t.gr), hasP = STAGES.some(t => t.pv);
+    return `
+    ${eb(11, '階段成本｜依施工順序')}
+    <h2>從基礎到屋頂，<br>每一層花多少</h2>
+    <p class="lead">把 G3 的數量依樓層拆開（筏基含基礎版與地梁），照<em>施工順序</em>排列，就知道每個階段要準備多少經費${top.level ? `；最高的是${top.level}，約 ${wan(top.sum)} 萬元` : ''}。</p>
+    <div class="rule"></div>
+    <div class="bars">${STAGES.map(t => bar(t.level, t.sum, mx, wan(t.sum), t === top)).join('')}</div>
+    <div class="legend"><span>單位 萬元</span></div>
+    <table class="cmp"><thead><tr><th>階段</th><th>混凝土</th>${hasR ? '<th>鋼筋</th>' : ''}<th>模板</th>${hasB ? '<th>紅磚</th>' : ''}${hasG ? '<th>綠化</th>' : ''}${hasP ? '<th>太陽能</th>' : ''}<th>累計</th></tr></thead><tbody>
+      ${STAGES.map(t => `<tr><td>${t.level}</td><td>${wan(t.conc)}</td>${hasR ? `<td>${wan(t.rebar)}</td>` : ''}<td>${wan(t.fw)}</td>${hasB ? `<td>${wan(t.br)}</td>` : ''}${hasG ? `<td>${wan(t.gr)}</td>` : ''}${hasP ? `<td>${wan(t.pv)}</td>` : ''}<td class="win">${wan(t.acc)}</td></tr>`).join('')}
+    </tbody></table>
+    <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}），單價同 10 建材成本。</p>`; } },
+
   { k: '單價走勢', cam: [170, 24, 184, 0, 8, 0], rot: true, sets: [], xray: true, html: () => `
-    ${eb(11, '單價走勢｜混凝土・鋼筋・模板・紅磚')}
+    ${eb(12, '單價走勢｜混凝土・鋼筋・模板・紅磚')}
     <h2>同一棟樓，<br>每個月價錢不一樣</h2>
     <p class="lead">用目前模型的數量乘上過去 12 個月的單價，就能看出<em>何時發包比較划算</em>。${TREND ? `以 ${TREND.months[0]} 為 0%，到 ${TREND.months[TREND.months.length - 1]} ${TREND.all.filter(m => !m.dash).map(m => `${m.label}${m.last >= 0 ? '漲' : '跌'} ${Math.abs(m.last).toFixed(1)}%`).join('、')}，四項合計 ${wan(TREND.total[TREND.total.length - 1])} 萬元。` : ''}</p>
     <div class="rule"></div>
@@ -1283,7 +1298,7 @@ const CH = [
     <p class="note">資料來源：行政院主計總處營造工程物價指數（www.stat.gov.tw），每月更新。</p>` },
 
   { k: '碳排放', cam: [-120, 22, 176, 0, 8, 0], sets: ['green'], xray: true, html: () => `
-    ${eb(12, '6D 永續｜蘊含碳')}
+    ${eb(13, '6D 永續｜蘊含碳')}
     <h2>蓋這些結構<br>排放約 ${fmt(totalCarbon)} 噸 CO₂e</h2>
     <p class="lead">依內政部建築研究所<em>《低碳（低蘊含碳）建築評估手冊》（LEBR）</em>的算法：混凝土每 m³ 約 ${fmt(CF280)} kgCO₂e、${SHOW_REBAR ? `鋼筋每 kg 約 ${R.carbon ? R.carbon.factor : 0.834} kgCO₂e、` : ''}木模板每 m² ${RATES ? RATES.formwork.carbon.per_m2.toFixed(2) : '1.00'} kgCO₂e、紅磚每塊 ${RATES ? RATES.brick.carbon.per_piece : 0.45} kgCO₂e，乘上模型數量。</p>
     <div class="rule"></div>
@@ -1298,7 +1313,7 @@ const CH = [
     <p class="note">資料來源：內政部建築研究所《低碳（低蘊含碳）建築評估手冊》（LEBR）建材碳排係數。</p>` },
 
   ...(g3.M ? [{ k: '雨水回收', cam: [-35, 14, 125, 0, 2, 0], sets: ['rain'], xray: true, rain: true, html: () => `
-    ${eb(13, '雨水回收｜屋頂的水留下來用')}
+    ${eb(14, '雨水回收｜屋頂的水留下來用')}
     <h2>雨水從屋頂，<br>流回綠化平台</h2>
     <p class="lead">屋頂與退台的雨水沿<em>外落水管</em>流進地下集水管，經過濾井攔污、初期雨水棄流後，存進筏基格做成的 ${RAIN.tanks.length} 座雨水池；沉水泵再把水送上 4F 魚菜共生、退台與屋頂花園的滴灌。</p>
     <div class="rule"></div>
@@ -1312,23 +1327,8 @@ const CH = [
     <div class="legend"><span><i style="background:#2f7fc1"></i>雨水收集</span><span><i style="background:#1f9e89"></i>回收再利用</span></div>
     <p class="note">資料來源：G3 機電模型（自動建模，雨水與雨水回收系統）。</p>` }] : []),
 
-  { k: '階段成本', cam: [-60, 30, 176, 0, 8, 0], sets: [], explode: true, xray: true, html: () => {
-    const mx = Math.max(...STAGES.map(t => t.sum)), top = STAGES.reduce((x, y) => y.sum > x.sum ? y : x, STAGES[0] || {});
-    const hasR = STAGES.some(t => t.rebar), hasB = STAGES.some(t => t.br), hasG = STAGES.some(t => t.gr), hasP = STAGES.some(t => t.pv);
-    return `
-    ${eb(g3.M ? 14 : 13, '階段成本｜依施工順序')}
-    <h2>從基礎到屋頂，<br>每一層花多少</h2>
-    <p class="lead">把 G3 的數量依樓層拆開（筏基含基礎版與地梁），照<em>施工順序</em>排列，就知道每個階段要準備多少經費${top.level ? `；最高的是${top.level}，約 ${wan(top.sum)} 萬元` : ''}。</p>
-    <div class="rule"></div>
-    <div class="bars">${STAGES.map(t => bar(t.level, t.sum, mx, wan(t.sum), t === top)).join('')}</div>
-    <div class="legend"><span>單位 萬元</span></div>
-    <table class="cmp"><thead><tr><th>階段</th><th>混凝土</th>${hasR ? '<th>鋼筋</th>' : ''}<th>模板</th>${hasB ? '<th>紅磚</th>' : ''}${hasG ? '<th>綠化</th>' : ''}${hasP ? '<th>太陽能</th>' : ''}<th>累計</th></tr></thead><tbody>
-      ${STAGES.map(t => `<tr><td>${t.level}</td><td>${wan(t.conc)}</td>${hasR ? `<td>${wan(t.rebar)}</td>` : ''}<td>${wan(t.fw)}</td>${hasB ? `<td>${wan(t.br)}</td>` : ''}${hasG ? `<td>${wan(t.gr)}</td>` : ''}${hasP ? `<td>${wan(t.pv)}</td>` : ''}<td class="win">${wan(t.acc)}</td></tr>`).join('')}
-    </tbody></table>
-    <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}），單價同 10 工程成本。</p>`; } },
-
-  { k: '現場試算', cam: [-20, 40, 460, 0, 0, 0], rot: true, sets: [], dur: 20, html: () => `
-    ${eb(g3.M ? 15 : 14, '動手試試看')}
+  { k: '掃碼看成本', cam: [-20, 40, 460, 0, 0, 0], rot: true, sets: [], dur: 20, html: () => `
+    ${eb(g3.M ? 15 : 14, '掃碼看成本')}
     <h2>掃 QR code，<br>自己操作成本網站</h2>
     <p class="lead">用自己的手機或平板掃 QR code，就能看 G3 的<em>即時成本</em>：混凝土、鋼筋、模板、磚、綠化、太陽能與碳排，可依樓層或構件分區、切換階段成本。</p>
     <button class="btn" id="openDash">開啟成本儀表板 →</button>
