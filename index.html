@@ -416,10 +416,11 @@
             <div class="flex items-center justify-between mb-4">
                 <div>
                     <h3 class="text-sm font-semibold text-white flex items-center">
-                        <i class="fa-solid fa-chart-line mr-2 text-amber-400"></i>近 12 個月混凝土成本走勢（目前模型 × 每月單價）
+                        <i class="fa-solid fa-chart-line mr-2 text-amber-400"></i>近 12 個月材料成本走勢（目前模型 × 每月單價）
                     </h3>
-                    <p class="text-xs text-slate-400">體積固定為目前版本，只看混凝土單價漲跌對混凝土成本的影響（不含鋼筋）</p>
+                    <p class="text-xs text-slate-400" id="trend12-desc">數量固定為目前版本，只看各材料單價漲跌；以第一個月為 0%，滑過可看金額</p>
                 </div>
+                <div id="trend12-legend" class="flex flex-wrap gap-3 text-[11px] text-slate-300"></div>
             </div>
             <div class="relative h-56">
                 <canvas id="costHistoryChart"></canvas>
@@ -692,17 +693,51 @@
             const pct = (p['280'] - prev['280']) / prev['280'] * 100;
             document.getElementById('price-280-change').innerHTML = diffSpan(pct, v => v.toFixed(1) + '%');
 
-            // 本月成本變動：只看單價造成的差異（同一個最新模型）
-            const latest = data.versions[data.versions.length - 1];
-            const effect = ORDER.filter(k => latest.elements[k]).reduce((acc, k) => {
-                const el = latest.elements[k];
-                return acc + el.volume * (priceFor(el, p) - priceFor(el, prev));
-            }, 0);
-            // 鋼筋：含損耗重量 × 單價差
-            const r = data.rebar;
-            const rebarEffect = r && r.previous_price ? r.gross_weight_t * (r.price - r.previous_price) : 0;
-            document.getElementById('kpi-price-effect-label').innerText = r ? '本月成本變動（混凝土＋鋼筋單價）' : '本月成本變動（單價影響）';
-            document.getElementById('kpi-price-effect').innerHTML = diffSpan(effect + rebarEffect, nt);
+            renderPriceTrend();
+        }
+
+        // ---------- 各材料每月成本：目前數量 × 每月單價（單價依主計總處指數逐月調整） ----------
+        // 混凝土用逐月單價表直接算；鋼筋、模板、紅磚 = 目前成本 × 該月指數 ÷ 最新月指數。綠化、太陽能單價固定，不列。
+        function materialSeries() {
+            const months = (data.cost_history || []).map(c => c.month);
+            if (!months.length) return { months, mats: [] };
+            const ex = data.calc?.extra_index || {}, last = months[months.length - 1];
+            const scaled = (cur, series) => {
+                if (!cur || !series || series[last] == null) return null;
+                const vals = months.map(m => series[m] != null ? cur * series[m] / series[last] : null);
+                return vals.some(v => v == null) ? null : vals;
+            };
+            const x = zoneExtra || {};
+            const rebarCost = x.rebarCost ?? data.rebar?.cost;
+            const mats = [
+                { key: 'concrete', label: '混凝土', color: '#06b6d4', vals: data.cost_history.map(c => c.cost) },
+                { key: 'rebar', label: '鋼筋', color: '#f97316', vals: scaled(rebarCost, data.calc?.rebar_index) },
+                { key: 'formwork', label: '模板', color: '#38bdf8', vals: scaled(x.formwork, ex.formwork?.series) },
+                { key: 'brick', label: '紅磚', color: '#f43f5e', vals: scaled(x.brick, ex.brick?.series) },
+            ].filter(m => m.vals);
+            return { months, mats };
+        }
+
+        function renderPriceTrend() {
+            const { months, mats } = materialSeries();
+            // 本月成本變動：最新月 − 上個月，只看單價造成的差異
+            const n = months.length;
+            const effect = n > 1 ? mats.reduce((t, m) => t + m.vals[n - 1] - m.vals[n - 2], 0) : 0;
+            document.getElementById('kpi-price-effect-label').innerText = `本月成本變動（${mats.map(m => m.label).join('＋') || '單價'}單價）`;
+            document.getElementById('kpi-price-effect').innerHTML = diffSpan(effect, nt);
+            if (!costHistoryChart?.canvas) return;
+            const total = months.map((_, i) => mats.reduce((t, m) => t + m.vals[i], 0));
+            const pct = vals => vals.map(v => +((v / vals[0] - 1) * 100).toFixed(2));
+            const sets = [...mats, ...(mats.length > 1 ? [{ key: 'total', label: '合計', color: '#e5e7eb', vals: total }] : [])];
+            costHistoryChart.data.labels = months;
+            costHistoryChart.data.datasets = sets.map(m => ({
+                label: m.label, data: pct(m.vals), amounts: m.vals,
+                borderColor: m.color, backgroundColor: m.color, fill: false,
+                borderWidth: m.key === 'total' ? 3 : 2, borderDash: m.key === 'total' ? [6, 4] : [], pointRadius: 3, tension: 0.2,
+            }));
+            costHistoryChart.update();
+            document.getElementById('trend12-legend').innerHTML = sets.map(m =>
+                `<span class="flex items-center"><span class="w-3 h-1.5 rounded mr-1.5" style="background:${m.color}"></span>${m.label} ${diffSpan(pct(m.vals).at(-1), v => v.toFixed(1) + '%')}</span>`).join('');
         }
 
         function initCharts() {
@@ -744,26 +779,23 @@
             costHistoryChart = new Chart(document.getElementById('costHistoryChart'), {
                 type: 'line',
                 data: {
-                    labels: data.cost_history.map(c => c.month),
-                    datasets: [{
-                        label: '混凝土成本 (NT$)',
-                        data: data.cost_history.map(c => c.cost),
-                        borderColor: '#f59e0b', backgroundColor: 'rgba(245, 158, 11, 0.12)', fill: true,
-                        borderWidth: 2, pointRadius: 3, tension: 0.2
-                    }]
+                    labels: [],
+                    datasets: []
                 },
                 options: {
                     responsive: true, maintainAspectRatio: false,
                     scales: {
                         x: { grid: { color: '#1f2937' } },
-                        y: { grid: { color: '#1f2937' }, ticks: { callback: v => (v / 10000).toLocaleString() + ' 萬' } }
+                        y: { grid: { color: '#1f2937' }, ticks: { callback: v => (v > 0 ? '+' : '') + v.toFixed(1) + '%' } }
                     },
+                    interaction: { mode: 'index', intersect: false },
                     plugins: {
                         legend: { display: false },
-                        tooltip: { callbacks: { label: c => ` ${nt(c.raw)}` } }
+                        tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.raw > 0 ? '+' : ''}${c.raw.toFixed(2)}%（${nt(c.dataset.amounts[c.dataIndex])}）` } }
                     }
                 }
             });
+            renderPriceTrend();
         }
 
         function renderVersionButtons() {
@@ -2599,6 +2631,7 @@
             zoneExtra = { formwork: showFw ? total.fwCost : 0, brick: showBrick ? total.brickCost : 0, greening: showGreen ? total.greenCost : 0, rebarCost: showRebar ? total.rebarCost : 0, solar: showSolar ? total.pvCost : 0,
                 fwM2: total.fwM2, fwC: zoneRates ? total.fwC : 0, brickPcs: total.brickPcs, brickM2: total.brickM2, brickC: zoneRates ? total.brickC : 0 };
             renderCostKpi();
+            renderPriceTrend();
             document.getElementById('zone-foot').innerHTML = rows.length > 1 ? `<tr>${cols.map(c => td(c, total)).join('')}</tr>` : '';
 
             const latest = data.versions[data.versions.length - 1];

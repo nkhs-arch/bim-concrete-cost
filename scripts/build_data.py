@@ -791,6 +791,8 @@ def main():
             "grades": info.get("grades", {}),
             "rebar_ratios": (rebar_config or {}).get("ratios", {}),
             "extra_index": cache.get("extra_index", {}),
+            # 鋼筋（金屬製品類）逐月指數：網頁畫各材料成本走勢用
+            "rebar_index": {m: v for m, v in cache.get("rebar", {}).get("index", {}).items() if m in months[-HISTORY_MONTHS:]},
         },
         "changelog": load_changelog(),
         "logs": logs,
