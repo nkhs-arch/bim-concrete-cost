@@ -515,8 +515,6 @@
                     <div class="bg-dark-bg border border-dark-border rounded-xl p-4 text-xs font-mono space-y-2">
                         <div class="flex justify-between"><span class="text-slate-400">鋼筋單價</span><span class="text-white" id="rebar-price">--</span></div>
                         <div class="flex justify-between"><span class="text-slate-400">鋼筋成本</span><span class="text-orange-400 font-semibold" id="rebar-cost">--</span></div>
-                        <div class="flex justify-between"><span class="text-slate-400">混凝土成本</span><span class="text-cyan-400" id="rebar-concrete-cost">--</span></div>
-                        <div class="flex justify-between pt-2 border-t border-dark-border"><span class="text-slate-300">混凝土＋鋼筋</span><span class="text-emerald-400 font-bold" id="rebar-total-cost">--</span></div>
                     </div>
                 </div>
 
@@ -1058,8 +1056,8 @@
                 `未含損耗 ${t(r.net_weight_t)} 公噸 + 損耗搭接 ${Math.round(r.loss_rate * 100)}%`;
             document.getElementById('rebar-price').innerText = `${nt(r.price)} / T`;
             document.getElementById('rebar-cost').innerText = nt(r.cost);
-            document.getElementById('rebar-concrete-cost').innerText = nt(r.concrete_cost);
-            document.getElementById('rebar-total-cost').innerText = nt(r.total_cost);
+
+
 
             document.getElementById('rebar-table-body').innerHTML = r.rows.map(row => `<tr class="hover:bg-dark-hover transition">
                     <td class="p-2.5 font-medium text-white">${ELEMENT_NAMES[row.category].split(' (')[1].replace(')', '')}</td>
