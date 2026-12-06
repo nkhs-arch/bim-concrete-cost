@@ -302,6 +302,7 @@ function g3Cost(lines, rates) {
   for (const l of lines) {
     const cat = l.category || '', type = l.type || '', v = +l.volume || 0, a = +l.area || 0, n = Math.max(+l.count || 1, 1);
     const wh = type.match(/(\d+(?:\.\d+)?)\s*[xX×]\s*(\d+(?:\.\d+)?)/), th = type.match(/(\d+(?:\.\d+)?)\s*cm/i);
+    if (/太陽能|光電/.test(cat)) continue;   // 太陽能另由 SOLAR（g3_pv.json）計算，這裡不重複算
     if (/綠化|植栽|景觀/.test(cat)) {   // 綠化：面積 × rates.json 依類型的單價
       const gr = rates?.greening; if (!gr) continue;
       const it = gr.items.find(x => x.keywords.some(k => `${type} ${l.spec || ''}`.includes(k))) || gr.items.find(x => x.key === gr.default);
