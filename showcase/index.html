@@ -1163,8 +1163,13 @@ function camPose(az, el, dist, tx = 0, ty = 6, tz = 0) {
   return { pos: new THREE.Vector3(tt.x + d * Math.sin(a) * Math.cos(e), tt.y + d * Math.sin(e), tt.z + d * Math.cos(a) * Math.cos(e)), tgt: tt };
 }
 let camAnim = null;
-function flyTo(pose, dur = 1800) {
-  camAnim = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pose.pos, t1: pose.tgt, s: performance.now(), dur };
+// 轉場：以目標點為中心沿球面轉（方位角走最短方向、距離用對數內插），不會直線穿過建築或突然拉遠拉近；轉得越多時間越長
+const sph = (p, t) => { const o = p.clone().sub(t), r = o.length(); return { r, az: Math.atan2(o.x, o.z), el: Math.asin(Math.max(-1, Math.min(1, o.y / r))) }; };
+function flyTo(pose, dur) {
+  const a = sph(camera.position, controls.target), b = sph(pose.pos, pose.tgt);
+  let dAz = b.az - a.az; while (dAz > Math.PI) dAz -= 2 * Math.PI; while (dAz < -Math.PI) dAz += 2 * Math.PI;
+  const span = Math.abs(dAz) * 180 / Math.PI + Math.abs(b.el - a.el) * 180 / Math.PI + Math.abs(Math.log(b.r / a.r)) * 40 + controls.target.distanceTo(pose.tgt) * 0.3;
+  camAnim = { a, dAz, b, t0: controls.target.clone(), t1: pose.tgt.clone(), s: performance.now(), dur: dur ?? Math.min(3400, Math.max(1500, 1300 + span * 12)) };
 }
 
 /* ---------- 章節 ---------- */
@@ -1353,7 +1358,7 @@ const CH = [
     </div>
     <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）；成本網站 github.com/nkhs-arch/bim-concrete-cost。</p>` },
 
-  { k: '建材成本', cam: [55, 22, 168, 0, 8, 0], sets: [], xray: true, slabHL: true, html: () => `
+  { k: '建材成本', cam: [50, 22, 168, 0, 8, 0], sets: [], xray: true, slabHL: true, html: () => `
     ${eb(10, '建材成本｜' + COSTS.map(c => c[0]).join('・'))}
     <h2>結構與主要建材成本<br>約 ${wan(costTotal)} 萬元</h2>
     <p class="lead">${Object.entries(X.byCat).map(([k, v]) => `${k} ${fmt(v)}`).join('、')}，共 <em>${fmt(X.vol, 1)} m³</em> 混凝土 × 北區 ${PRICE_MONTH} 單價每 m³ ${fmt(PRICE280)} 元${SHOW_REBAR ? `；鋼筋依鋼筋比（加 10% 損耗）共 ${fmt(X.rebarT, 1)} 噸，SD420W 每噸 ${fmt(R.price)} 元` : ''}；模板依模型面積計算 ${fmt(X.fwM2)} m²${X.brM2 ? `；紅磚牆 ${fmt(X.brM2)} m²（連工帶料）` : ''}${X.grM2 ? `；退台與屋頂綠化 ${fmt(X.grM2)} m²（佛甲草、草坪、灌木、木平台、透水步道）` : ''}${SOLAR ? `；太陽能光電 ${fmt(SOLAR.kwp, 1)} kWp（${SOLAR.n} 片）` : ''}。</p>
@@ -1365,7 +1370,7 @@ const CH = [
     <div class="stats">${stat(wan(costTotal), '萬', '合計', true)}${stat(fmt(X.vol, 1), 'm³', '混凝土')}</div>
     <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格、公共工程價格資料庫「普通模板」「砌紅磚」（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）${X.grM2 ? '；綠化單價：新北市政府環保局《參與式屋頂農場技術手冊》、PRO360 達人網報價彙整（www.pro360.com.tw）' : ''}${SOLAR ? '；太陽能期初設置成本：經濟部能源署 115 年度再生能源電能躉購費率審定會' : ''}。</p>` },
 
-  { k: '階段成本', cam: [-60, 30, 176, 0, 8, 0], sets: [], explode: true, xray: true, html: () => {
+  { k: '階段成本', cam: [15, 30, 176, 0, 8, 0], sets: [], explode: true, xray: true, html: () => {
     const mx = Math.max(...STAGES.map(t => t.sum)), top = STAGES.reduce((x, y) => y.sum > x.sum ? y : x, STAGES[0] || {});
     const hasR = STAGES.some(t => t.rebar), hasB = STAGES.some(t => t.br), hasG = STAGES.some(t => t.gr), hasP = STAGES.some(t => t.pv);
     return `
@@ -1380,7 +1385,7 @@ const CH = [
     </tbody></table>
     <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}），單價同 10 建材成本。</p>`; } },
 
-  { k: '單價走勢', cam: [170, 24, 184, 0, 8, 0], rot: true, sets: [], xray: true, html: () => `
+  { k: '單價走勢', cam: [-20, 24, 184, 0, 8, 0], rot: true, sets: [], xray: true, html: () => `
     ${eb(12, '單價走勢｜混凝土・鋼筋・模板・紅磚')}
     <h2>同一棟樓，<br>每個月價錢不一樣</h2>
     <p class="lead">用目前模型的數量乘上過去 12 個月的單價，就能看出<em>何時發包比較划算</em>。${TREND ? `以 ${TREND.months[0]} 為 0%，到 ${TREND.months[TREND.months.length - 1]} ${TREND.all.filter(m => !m.dash).map(m => `${m.label}${m.last >= 0 ? '漲' : '跌'} ${Math.abs(m.last).toFixed(1)}%`).join('、')}，四項合計 ${wan(TREND.total[TREND.total.length - 1])} 萬元。` : ''}</p>
@@ -1388,7 +1393,7 @@ const CH = [
     ${sparkSVG()}
     <p class="note">資料來源：行政院主計總處營造工程物價指數（www.stat.gov.tw），每月更新。</p>` },
 
-  { k: '碳排放', cam: [-120, 22, 176, 0, 8, 0], sets: ['green'], xray: true, html: () => `
+  { k: '碳排放', cam: [-60, 22, 176, 0, 8, 0], sets: ['green'], xray: true, html: () => `
     ${eb(13, '6D 永續｜蘊含碳')}
     <h2>蓋這些結構<br>排放約 ${fmt(totalCarbon)} 噸 CO₂e</h2>
     <p class="lead">依內政部建築研究所<em>《低碳（低蘊含碳）建築評估手冊》（LEBR）</em>的算法：混凝土每 m³ 約 ${fmt(CF280)} kgCO₂e、${SHOW_REBAR ? `鋼筋每 kg 約 ${R.carbon ? R.carbon.factor : 0.834} kgCO₂e、` : ''}木模板每 m² ${RATES ? RATES.formwork.carbon.per_m2.toFixed(2) : '1.00'} kgCO₂e、紅磚每塊 ${RATES ? RATES.brick.carbon.per_piece : 0.45} kgCO₂e，乘上模型數量。</p>
@@ -1550,7 +1555,9 @@ function loop(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (camAnim) {
     const k = Math.min(1, (now - camAnim.s) / camAnim.dur), e = ease(k);
-    camera.position.lerpVectors(camAnim.p0, camAnim.p1, e); controls.target.lerpVectors(camAnim.t0, camAnim.t1, e);
+    const { a, b, dAz } = camAnim; controls.target.lerpVectors(camAnim.t0, camAnim.t1, e);
+    const az = a.az + dAz * e, el = a.el + (b.el - a.el) * e, r = a.r * Math.pow(b.r / a.r, e);
+    camera.position.set(controls.target.x + r * Math.sin(az) * Math.cos(el), controls.target.y + r * Math.sin(el), controls.target.z + r * Math.cos(az) * Math.cos(el));
     if (k >= 1) camAnim = null;
   } else if (rotating) {
     const t = controls.target, off = camera.position.clone().sub(t); off.applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.05); camera.position.copy(t).add(off);
