@@ -1029,7 +1029,7 @@ function flyTo(pose, dur = 1800) {
 /* ---------- 章節 ---------- */
 const bar = (name, val, max, txt, hl) => `<div class="bar${hl ? ' hl' : ''}"><span>${name}</span><span class="t"><i style="width:${Math.max(2, val / max * 100)}%"></i></span><span class="n">${txt}</span></div>`;
 const stat = (v, u, k, hl) => `<div class="stat${hl ? ' hl' : ''}"><div class="v">${v}<small>${u}</small></div><div class="k">${k}</div></div>`;
-const IMG_V = '20261206a';   // 換圖時改這個，避免瀏覽器用舊的快取圖
+const IMG_V = '20261206b';   // 換圖時改這個，避免瀏覽器用舊的快取圖
 const fig = (src, cap) => `<figure data-src="img/${src}.jpg?v=${IMG_V}" data-cap="${cap}"><img src="img/${src}.jpg?v=${IMG_V}" alt="${cap}" loading="lazy"><figcaption>${cap}</figcaption></figure>`;
 const eb = (i, txt) => `<div class="eyebrow"><span class="no">${String(i).padStart(2, '0')}</span>${txt}</div>`;
 
@@ -1082,12 +1082,12 @@ const SEASON = {
     <h2>夏至：<br>全區日照 9 小時以上</h2>
     <p class="lead">台灣夏天太陽幾乎在頭頂，兩側工廠的陰影短，基地<em>不缺日照，反而要防曬</em>。右邊是依台北緯度即時算的太陽軌跡與陰影。</p>
     <div class="rule"></div>
-    <div class="figs">${fig('sun-summer', 'Forma 日照時數｜夏至（無量體）')}${fig('micro-july', 'Forma 微氣候｜七月正午氣溫')}</div>` },
+    <div class="figs">${fig('sun-summer-g3', 'Forma 日照時數｜夏至（G3）')}${fig('micro-july-g3', 'Forma 微氣候｜七月正午氣溫（G3）')}</div>` },
   winter: { decl: -23.44, cam: [5, 32, 430, 0, 22, 0], sets: ['green'], body: `
     <h2>冬至：<br>退台綠化還有 5～7 小時陽光</h2>
     <p class="lead">冬天太陽低，南側第四工廠的影子拉長。G3 把<em>退台綠化放在西南角、朝南</em>，冬至 +10 m 的退台綠化仍有 5～7 小時日照，座位放西半部。</p>
     <div class="rule"></div>
-    <div class="figs one">${fig('sun-winter', 'Forma 日照時數｜冬至（無量體）')}</div>` },
+    <div class="figs one">${fig('sun-winter-g3', 'Forma 日照時數｜冬至（G3）')}</div>` },
 };
 function setSeason(key) {
   const z = SEASON[key];
@@ -1165,7 +1165,7 @@ const CH = [
     <h2>夏天很熱，<br>遮蔭有用</h2>
     <p class="lead">七月正午整片基地都在高溫區，有樹蔭和建築陰影的地方明顯比較涼。所以戶外空間要<em>搭配植栽與遮蔭</em>，屋頂做綠化也能降低頂樓溫度。</p>
     <div class="rule"></div>
-    <div class="figs one">${fig('micro-july', 'Forma 微氣候｜七月正午的氣溫（無量體）')}</div>
+    <div class="figs one">${fig('micro-july-g3', 'Forma 微氣候｜七月正午的氣溫（G3）')}</div>
     <p class="note">資料來源：Autodesk Forma 微氣候分析。</p>` },
 
   { k: '太陽能', cam: [-30, 52, 160, 0, 10, 0], sets: ['pv'], pv: true, html: () => `
