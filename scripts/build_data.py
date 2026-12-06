@@ -462,7 +462,10 @@ def load_price_data(region, rebar_spec):
     try:
         base_period, base_prices = fetch_base_prices(region)
         log("PRICE", f"工程會基準價（{base_period}・{region}）280 kgf = NT$ {base_prices.get('280', 0):,.0f}")
-        cache.update({"region": region, "base_period": base_period, "base_prices": base_prices})
+        if cache.get("region") == region and base_period < cache.get("base_period", ""):
+            log("PRICE", f"工程會開放資料只到 {base_period}，比快取的 {cache['base_period']} 舊，保留快取")
+        else:
+            cache.update({"region": region, "base_period": base_period, "base_prices": base_prices})
     except Exception as e:
         if cache.get("region") != region:
             raise
@@ -473,7 +476,10 @@ def load_price_data(region, rebar_spec):
     try:
         period, item, price = fetch_rebar_base_price(region, rebar_spec)
         log("REBAR", f"工程會鋼筋基準價（{period}・{region}）{item} = NT$ {price:,.0f} / T")
-        rebar.update({"region": region, "base_period": period, "item": item, "base_price": price})
+        if rebar.get("region") == region and "base_price" in rebar and period < rebar.get("base_period", ""):
+            log("REBAR", f"工程會鋼筋開放資料只到 {period}，比快取的 {rebar['base_period']} 舊，保留快取")
+        else:
+            rebar.update({"region": region, "base_period": period, "item": item, "base_price": price})
     except Exception as e:
         # 鋼筋單價抓不到不中斷，混凝土照常計算
         if rebar.get("region") == region and "base_price" in rebar:
