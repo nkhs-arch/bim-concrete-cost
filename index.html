@@ -455,8 +455,8 @@
                             <tr class="bg-dark-bg text-slate-400 border-b border-dark-border">
                                 <th class="p-2.5 rounded-l">構件</th>
                                 <th class="p-2.5 text-right">數量</th>
-                                <th class="p-2.5 text-right">係數 (kgCO₂e)</th>
-                                <th class="p-2.5 text-right rounded-r">碳排 (公噸 CO₂e)</th>
+                                <th class="hidden sm:table-cell p-2.5 text-right">係數 (kgCO₂e)</th>
+                                <th class="p-2.5 text-right rounded-r"><span class="sm:hidden">碳排 t</span><span class="hidden sm:inline">碳排 (公噸 CO₂e)</span></th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-dark-border/60 text-slate-200" id="carbon-table-body"></tbody>
@@ -860,7 +860,7 @@
             // 版本比較只比混凝土，V1 沒有鋼筋，不能拿含鋼筋的總額去比
             const costDiff = prev
                 ? `混凝土較 ${prev.version} 變動 ${diffSpan(v.cost_at_current_price - prev.cost_at_current_price, nt)}`
-                : '基準版本';
+                : (data.versions.length === 1 ? `目前版本 ${v.version}${v.note ? '・' + v.note : ''}` : '基準版本');
             document.getElementById('kpi-cost-diff').innerHTML = costParts ? `${costParts}<br>${costDiff}` : costDiff;
             renderCarbon(v, ORDER.filter(k => v.elements[k]));
         }
@@ -898,7 +898,7 @@
             renderCostKpi();
             document.getElementById('kpi-volume-diff').innerHTML = prev
                 ? `${diffSpan(v.total_volume - prev.total_volume, n => n.toFixed(1) + ' m³')} 較 ${prev.version} 增減`
-                : '基準版本';
+                : (data.versions.length === 1 ? `目前版本 ${v.version}${v.note ? '・' + v.note : ''}` : '基準版本');
 
             const keys = ORDER.filter(k => v.elements[k]);
             document.getElementById('kpi-elements').innerText = v.element_count;
@@ -1032,22 +1032,22 @@
             const extraRows = (ex.fwC ? `<tr class="hover:bg-dark-hover transition">
                     <td class="p-2.5 font-medium text-white">模板</td>
                     <td class="p-2.5 text-right text-sky-400">${Math.round(ex.fwM2).toLocaleString('en-US')} m²</td>
-                    <td class="p-2.5 text-right">${fwF.per_m2} /m²</td>
+                    <td class="hidden sm:table-cell p-2.5 text-right">${fwF.per_m2} /m²</td>
                     <td class="p-2.5 text-right text-emerald-400 font-semibold">${t1(ex.fwC)}</td>
                 </tr>` : '') + (ex.brickC ? `<tr class="hover:bg-dark-hover transition">
                     <td class="p-2.5 font-medium text-white">磚牆（紅磚＋砂漿）</td>
                     <td class="p-2.5 text-right text-rose-400">${Math.round(ex.brickPcs).toLocaleString('en-US')} 塊</td>
-                    <td class="p-2.5 text-right">${brF.per_piece} /塊</td>
+                    <td class="hidden sm:table-cell p-2.5 text-right">${brF.per_piece} /塊</td>
                     <td class="p-2.5 text-right text-emerald-400 font-semibold">${t1(ex.brickC)}</td>
                 </tr>` : '');
             const sumRow = parts.length > 1 ? `<tr class="border-t border-dark-border">
-                    <td class="p-2.5 font-semibold text-white">合計</td><td></td><td></td>
+                    <td class="p-2.5 font-semibold text-white">合計</td><td></td><td class="hidden sm:table-cell "></td>
                     <td class="p-2.5 text-right text-emerald-300 font-bold">${t1(total)}</td>
                 </tr>` : '';
             const rebarRow = rc ? `<tr class="hover:bg-dark-hover transition">
                     <td class="p-2.5 font-medium text-white">鋼筋（含損耗）</td>
                     <td class="p-2.5 text-right text-orange-400">${t1(data.rebar.gross_weight_t)} t</td>
-                    <td class="p-2.5 text-right">${rc.factor} /kg</td>
+                    <td class="hidden sm:table-cell p-2.5 text-right">${rc.factor} /kg</td>
                     <td class="p-2.5 text-right text-emerald-400 font-semibold">${t1(rc.tco2e)}</td>
                 </tr>` : '';
             document.getElementById('carbon-table-body').innerHTML = keys.map(k => {
@@ -1056,7 +1056,7 @@
                 return `<tr class="hover:bg-dark-hover transition">
                     <td class="p-2.5 font-medium text-white">${ELEMENT_NAMES[k].split(' (')[1].replace(')', '')}（${el.grade} kgf）</td>
                     <td class="p-2.5 text-right text-cyan-400">${el.volume.toFixed(2)} m³</td>
-                    <td class="p-2.5 text-right">${f} /m³</td>
+                    <td class="hidden sm:table-cell p-2.5 text-right">${f} /m³</td>
                     <td class="p-2.5 text-right text-emerald-400 font-semibold">${(el.volume * f / 1000).toFixed(1)}</td>
                 </tr>`;
             }).join('') + rebarRow + extraRows + sumRow;
