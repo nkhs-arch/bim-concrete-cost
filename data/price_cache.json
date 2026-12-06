@@ -445,9 +445,9 @@
   },
   "rebar": {
     "region": "北區",
-    "base_period": "2026-04",
+    "base_period": "2026-10",
     "item": "產品，鋼筋，SD420W，熱軋，D32mm，工地交貨",
-    "base_price": 20000.0,
+    "base_price": 19500.0,
     "index": {
       "1991-01": 42.58,
       "1991-02": 43.01,
