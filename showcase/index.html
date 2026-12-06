@@ -1111,14 +1111,13 @@ const CH = [
   { k: '緣起', cam: [-35, 26, 185], night: true, sets: [], dur: 14, html: () => `
     ${eb(1, '選手訓練現況問卷｜22 份、7 科')}
     <h2>晚上八點以後，<br>工廠的燈還亮著</h2>
-    <p class="lead">技能競賽選手和一般學生共用工廠，練習集中在放學後與假日。我們發問卷給各科選手，結果顯示需要一棟<em>能單獨開放、晚上也安全好用</em>的訓練大樓。</p>
+    <p class="lead">我們發問卷給各科選手：大家幾乎每週練 3 天以上、多數練到晚上八點以後，但選手區分散在各科工廠。把選手集中到一棟<em>能單獨開放、晚上統一管理</em>的訓練大樓，比分散在各科更安全。</p>
     <div class="rule"></div>
     <div class="bars">
       ${bar('練到 20:00 以後', 77, 100, '77%', true)}
       ${bar('每週練 3 天以上', 95, 100, '95%')}
       ${bar('假日幾乎每週回校', 55, 100, '55%')}
       ${bar('住校', 32, 100, '32%')}
-      ${bar('與一般學生共用工廠', 27, 100, '27%')}
       ${bar('練到 22:00 以後', 27, 100, '27%')}
     </div>
     <p class="note">資料來源：2026-11-09～11-13 各科選手 Google 表單問卷。</p>` },
@@ -1130,8 +1129,8 @@ const CH = [
     <div class="rule"></div>
     <div class="stats">${stat('93,517', 'm²', '校地（全校同一基地）')}${stat('35 / 240', '%', '法定建蔽 / 容積')}${stat('≥ 50', '%', '綠覆率')}</div>
     <div class="legend" style="margin-top:16px"><span><i style="background:var(--green)"></i>南港站 → 校門 ${Math.round(routeLen.station / 10) * 10} m</span><span><i style="background:var(--blue)"></i>校門 → 大樓 ${Math.round(routeLen.gate / 10) * 10} m</span><span><i style="background:var(--accent)"></i>大樓 → 宿舍 ${Math.round(routeLen.dorm / 10) * 10} m</span></div>
-    <p class="sub" style="margin-top:18px">全校現況建蔽約 25.75%、容積約 97.25%，容積不是限制。南北間距 3～6 m，依建築技術規則外牆需 30 分鐘防火時效＋防火門窗。</p>
-    <p class="note">資料來源：《建築技術規則》建築設計施工編（全國法規資料庫 law.moj.gov.tw）；周邊建物 © OpenStreetMap 貢獻者（openstreetmap.org，ODbL）。</p>` },
+    <p class="sub" style="margin-top:18px">全校現況建蔽約 25.75%、容積約 97.25%，容積不是限制。南北與工廠間距 4.64 m、5.75 m（3～6 m），依建築技術規則第 110 條第 4 款，外牆需半小時以上防火時效，開口設防火門窗。</p>
+    <p class="note">資料來源：建蔽率、容積率、綠覆率依都市計畫書（高職用地）與臺北市都市設計審議規定；防火間隔依《建築技術規則》建築設計施工編第 110 條（全國法規資料庫 law.moj.gov.tw）；周邊建物 © OpenStreetMap 貢獻者（openstreetmap.org，ODbL）。</p>` },
 
   { k: '日照', cam: [5, 32, 430, 0, 22, 0], sets: [], sunAnim: 23.44, season: true, dur: 20, html: () => `
     ${eb(3, '日照分析｜夏至 6/21・冬至 12/21')}
