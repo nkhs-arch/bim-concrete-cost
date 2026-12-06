@@ -801,6 +801,31 @@ const massGrp = new THREE.Group(); bld.add(massGrp); massGrp.visible = false;
   }
 }
 mergeGroup(massGrp);
+// 封面用的完整 Revit 模型（M3-A-0004 建築＋S-0004 結構＋L-0001 景觀＋M-0001 機電，IFC 轉 m3_full.bin，顏色照 Revit 材質）
+// 檔案較大，背景載入；載好前封面先顯示原本的模型
+const coverGrp = new THREE.Group(); bld.add(coverGrp); coverGrp.visible = false; let coverReady = false;
+function applyCover(c) {
+  const on = !!c?.cover && coverReady; coverGrp.visible = on;
+  storeys.forEach(g => g.visible = !c?.mass && !on);
+  shadowDirty = true;
+}
+Promise.all([fetch('m3_full.json').then(r => r.json()), fetch('m3_full.bin').then(r => r.arrayBuffer())]).then(([h, buf]) => {
+  const P16 = new Int16Array(buf, 0, h.posBytes / 2), I32 = new Uint32Array(buf, Math.ceil(h.posBytes / 4) * 4);
+  let vo = 0, io = 0;
+  for (const g of h.groups) {
+    const [r, gg, b, tr] = g.k.split(',').map(Number);
+    const pos = new Float32Array(g.nv * 3);
+    for (let i = 0; i < g.nv; i++) { const q = (vo + i) * 3, [X, Z] = P(P16[q] / 100, P16[q + 1] / 100); pos[i * 3] = X; pos[i * 3 + 1] = P16[q + 2] / 100; pos[i * 3 + 2] = Z; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex(new THREE.BufferAttribute(I32.slice(io, io + g.ni), 1)); geo.computeVertexNormals();
+    const glass = tr > 0;
+    const mat = new THREE.MeshLambertMaterial({ color: new THREE.Color(`rgb(${r},${gg},${b})`), transparent: glass, opacity: 1 - tr, depthWrite: !glass, side: THREE.DoubleSide, flatShading: true });
+    const m = new THREE.Mesh(geo, mat); m.castShadow = !glass; m.receiveShadow = true; coverGrp.add(m);
+    if (!glass) coverGrp.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 35), M.edge));
+    vo += g.nv; io += g.ni;
+  }
+  coverReady = true; try { applyCover(CH[cur]); } catch { }
+}).catch(() => { });
 // FRC 兩層高空間
 const frcGrp = new THREE.Group(); bld.add(frcGrp);
 boxAt(frcGrp, 30.2, 0.2, BW - 0.2, 14.8, LV['3F'] + 0.05, LV.RF - 0.1, M.frc, null); frcGrp.visible = false;
@@ -1202,7 +1227,7 @@ function setSeason(key) {
   const [az, el, dist, tx, ty, tz] = z.cam; flyTo(camPose(az, el, dist, tx, ty, tz));
 }
 const CH = [
-  { k: '封面', cam: [-38, 34, 560, 0, 0, 0], rot: true, sets: ['route'], routes: true, html: () => `
+  { k: '封面', cam: [-38, 34, 560, 0, 0, 0], rot: true, cover: true, sets: ['route'], routes: true, html: () => `
     ${eb(0, '台北市南港區｜校內希望花園')}
     <h1>技能選手<br>訓練大樓</h1>
     <p class="lead">${TITLE_SUB}</p>
@@ -1380,7 +1405,7 @@ const CH = [
     <div class="legend"><span><i style="background:#2f7fc1"></i>雨水收集</span><span><i style="background:#1f9e89"></i>回收再利用</span></div>
     <p class="note">資料來源：G3 機電模型（自動建模，雨水與雨水回收系統）。</p>` }] : []),
 
-  { k: '掃碼看成本', cam: [-20, 40, 460, 0, 0, 0], rot: true, sets: [], dur: 20, html: () => `
+  { k: '掃碼看成本', cam: [-20, 40, 460, 0, 0, 0], rot: true, cover: true, sets: [], dur: 20, html: () => `
     ${eb(g3.M ? 15 : 14, '掃碼看成本')}
     <h2>掃 QR code，<br>自己操作成本網站</h2>
     <p class="lead">用自己的手機或平板掃 QR code，就能看 G3 的<em>即時成本</em>：混凝土、鋼筋、模板、磚、綠化、太陽能與碳排，可依樓層或構件分區、切換階段成本。</p>
@@ -1418,7 +1443,7 @@ function go(i) {
   bldTarget = c.bld ?? 1;
   explodeTarget = c.explode ? 1 : 0;
   cmp.visible = !!c.compare; ctx.visible = southF.visible = !c.compare && !c.xray; trees.visible = !c.compare && !c.rain; gardenGrp.visible = !!c.heat;
-  massGrp.visible = !!c.mass; storeys.forEach(g => g.visible = !c.mass);
+  massGrp.visible = !!c.mass; applyCover(c);
   wind.visible = !!c.wind; pvGrp.visible = !!c.pv; flowGrp.visible = !!c.flow; routeGrp.visible = !!c.routes; wind.material.opacity = c.flow ? 0.3 : 0.7;
   outline.visible = !!c.dims || c.bld === 0; dimLines.visible = !!c.dims;
   frcGrp.visible = false; rainGrp.visible = !!c.rain;
