@@ -698,6 +698,57 @@ function mergeGroup(g) {
   }
 }
 storeys.forEach(mergeGroup); mergeGroup(pvGrp);
+// 分析章用的 G3 量體（LOD 100）：前面分析章只看量體，成本章才看細部模型。
+// 每層用「上一層樓板」聯集（0.5 m 網格，板外擴 0.4 m 補梁）往上長成實心量體，只畫外輪廓線
+const massGrp = new THREE.Group(); bld.add(massGrp); massGrp.visible = false;
+{
+  const pip = (x, y, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  const st = 0.5, d = 0.4, X0 = -2, Y0 = -3, NX = 124, NY = 72, offs = [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]];
+  const pts = [], V3 = (x, y, z) => { const [X, Z] = P(x, y); pts.push(X, z, Z); };
+  for (let k = 0; k < LV_NAMES.length - 1; k++) {
+    const z0 = LV[LV_NAMES[k]], z1 = LV[LV_NAMES[k + 1]];
+    const rings = (g3.slabs[LV_NAMES[k + 1]] || []).map(x => {
+      const r = x.poly[0], xs = r.map(q => q[0]), ys = r.map(q => q[1]);
+      return { r, x0: Math.min(...xs) - d, x1: Math.max(...xs) + d, y0: Math.min(...ys) - d, y1: Math.max(...ys) + d };
+    });
+    const G = new Uint8Array(NX * NY), at = (i, j) => i >= 0 && j >= 0 && i < NX && j < NY && G[j * NX + i];
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) {
+      const x = X0 + (i + 0.5) * st, y = Y0 + (j + 0.5) * st;
+      if (rings.some(g => x >= g.x0 && x <= g.x1 && y >= g.y0 && y <= g.y1 && offs.some(([dx, dy]) => pip(x + dx, y + dy, g.r)))) G[j * NX + i] = 1;
+    }
+    // 補掉網格的小缺口與小洞（先膨脹再侵蝕 2 格＝1 m）
+    const morph = (src, grow, R = 2) => { const o = new Uint8Array(NX * NY); for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { let v = grow ? 0 : 1; for (let dj = -R; dj <= R && v === (grow ? 0 : 1); dj++) for (let di = -R; di <= R; di++) { const ii = i + di, jj = j + dj, s = ii >= 0 && jj >= 0 && ii < NX && jj < NY ? src[jj * NX + ii] : 0; if (grow ? s : !s) { v = grow ? 1 : 0; break; } } o[j * NX + i] = v; } return o; };
+    G.set(morph(morph(G, true), false));
+    // 合併成長方形盒子
+    const used = new Uint8Array(NX * NY);
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      if (!G[j * NX + i] || used[j * NX + i]) continue;
+      let w = 0; while (i + w < NX && G[j * NX + i + w] && !used[j * NX + i + w]) w++;
+      let h = 1; while (j + h < NY) { let ok = true; for (let q = 0; q < w; q++) if (!G[(j + h) * NX + i + q] || used[(j + h) * NX + i + q]) { ok = false; break; } if (!ok) break; h++; }
+      for (let a = 0; a < h; a++) for (let q = 0; q < w; q++) used[(j + a) * NX + i + q] = 1;
+      boxAt(massGrp, X0 + i * st, Y0 + j * st, X0 + (i + w) * st, Y0 + (j + h) * st, z0, z1, M.massG3, null);
+    }
+    // 外輪廓：上下水平線＋轉角垂直線
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      if (!at(i, j)) continue;
+      const x = X0 + i * st, y = Y0 + j * st;
+      for (const [di, dj, ax, ay, bx, by] of [[-1, 0, 0, 0, 0, st], [1, 0, st, 0, st, st], [0, -1, 0, 0, st, 0], [0, 1, 0, st, st, st]])
+        if (!at(i + di, j + dj)) for (const z of [z0, z1]) { V3(x + ax, y + ay, z); V3(x + bx, y + by, z); }
+    }
+    for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
+      const a = at(i - 1, j - 1), b = at(i, j - 1), c = at(i - 1, j), e = at(i, j), n = a + b + c + e;
+      if (n === 1 || n === 3 || (n === 2 && a === e)) { V3(X0 + i * st, Y0 + j * st, z0); V3(X0 + i * st, Y0 + j * st, z1); }
+    }
+  }
+  const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  massGrp.add(new THREE.LineSegments(eg, M.edge));
+  // 退台綠化：量體上也標出綠色
+  for (const lv of LV_NAMES) for (const sl of g3.slabs[lv] || []) if (sl.t.includes('綠屋頂')) {
+    const r = sl.poly[0], xs = r.map(q => q[0]), ys = r.map(q => q[1]);
+    flat(massGrp, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), M.green, LV[lv] + 0.03);
+  }
+}
+mergeGroup(massGrp);
 // FRC 兩層高空間
 const frcGrp = new THREE.Group(); bld.add(frcGrp);
 boxAt(frcGrp, 30.2, 0.2, BW - 0.2, 14.8, LV['3F'] + 0.05, LV.RF - 0.1, M.frc, null); frcGrp.visible = false;
@@ -1132,7 +1183,7 @@ const CH = [
     <p class="sub" style="margin-top:18px">全校現況建蔽約 25.75%、容積約 97.25%；加上選手大樓後約 27.6%、102.8%，仍在 35%／240% 以內。南北與工廠間距 4.64 m、5.75 m（3～6 m），依建築技術規則第 110 條第 4 款，外牆需半小時以上防火時效，開口設防火門窗。</p>
     <p class="note">資料來源：校地面積、法定與現況建蔽率、容積率依南港高工〈校園規劃資訊〉（113.03.28，高職用地）；綠覆率依〈臺北市建築物暨法定空地綠化實施要點〉第 3 條；防火間隔依《建築技術規則》建築設計施工編第 110 條（全國法規資料庫 law.moj.gov.tw）；周邊建物 © OpenStreetMap 貢獻者（openstreetmap.org，ODbL）。</p>` },
 
-  { k: '日照', cam: [5, 32, 430, 0, 22, 0], sets: [], sunAnim: 23.44, season: true, dur: 20, html: () => `
+  { k: '日照', cam: [5, 32, 430, 0, 22, 0], sets: [], mass: true, sunAnim: 23.44, season: true, dur: 20, html: () => `
     ${eb(3, '日照分析｜夏至 6/21・冬至 12/21')}
     <div class="seasons"><button data-season="summer" class="on">夏至 6/21</button><button data-season="winter">冬至 12/21</button></div>
     <div class="sunbox" id="sunbox">
@@ -1143,7 +1194,7 @@ const CH = [
     <div id="seasonBody">${SEASON.summer.body}</div>
     <p class="note">資料來源：Autodesk Forma 日照分析（2026-10-31）；三維陰影依太陽位置公式即時計算。</p>` },
 
-  { k: '微氣候', cam: [-10, 50, 240, 0, 2, 0], sets: ['nomass'], bld: 0, heat: true, html: () => `
+  { k: '微氣候', cam: [-10, 50, 240, 0, 2, 0], sets: [], mass: true, heat: true, html: () => `
     ${eb(4, '微氣候｜夏季熱壓力')}
     <h2>夏天很熱，<br>遮蔭有用</h2>
     <p class="lead">七月正午整片基地都在高溫區，有樹蔭和建築陰影的地方明顯比較涼。所以戶外空間要<em>搭配植栽與遮蔭</em>，屋頂做綠化也能降低頂樓溫度。</p>
@@ -1151,7 +1202,7 @@ const CH = [
     <div class="figs one">${fig('micro-july-g3', 'Forma 微氣候｜七月正午的氣溫（G3）')}</div>
     <p class="note">資料來源：Autodesk Forma 微氣候分析。</p>` },
 
-  { k: '太陽能', cam: [-30, 52, 160, 0, 10, 0], sets: ['pv'], pv: true, html: () => `
+  { k: '太陽能', cam: [-30, 52, 160, 0, 10, 0], sets: ['pv'], mass: true, pv: true, html: () => `
     ${eb(5, '能源｜屋頂光電潛力')}
     ${SOLAR ? `<h2>${SOLAR.n} 片光電板，<br>一年約 ${fmt(SOLAR.kwh / 1e4, 1)} 萬度電</h2>
     <p class="lead">依 Forma 日照分析（頂層屋頂每 m² 每年日照約 1,400 kWh），把 590 W 光電板以 5° 朝南排在頂層屋頂與 3F、4F 光電遮陽棚上，避開設備、天窗與 FRC 挑空。共 <em>${fmt(SOLAR.kwp, 1)} kWp</em>，每 kWp 每年約 ${fmt(SOLAR.kwhPerKwp)} 度。</p>
@@ -1174,7 +1225,7 @@ const CH = [
     <div class="figs one">${fig('wind', 'Forma 風環境｜流線（無量體）')}</div>
     <p class="note">資料來源：Autodesk Forma 風環境分析。</p>` },
 
-  { k: '風舒適', cam: [212, 32, 190, 0, 6, 0], sets: ['green', 'flow'], wind: true, flow: true, html: () => `
+  { k: '風舒適', cam: [212, 32, 190, 0, 6, 0], sets: ['green', 'flow'], mass: true, wind: true, flow: true, html: () => `
     ${eb(7, '風環境｜Lawson 舒適度')}
     <h2>L 形擋風，<br>退台綠化在背風面</h2>
     <p class="lead">G3 把 FRC 機器人場地放在東北角、做成兩層高的 L 形，擋住北側與東側的風：周邊地面 92% 達<em>「靜坐／站立」</em>，西側 3F、4F 退台綠化也以靜坐／站立為主（圖中綠色），不用另外加擋風屏；風大的只有不開放的頂層屋頂（紅色）。</p>
@@ -1183,7 +1234,7 @@ const CH = [
     <div class="figs one" style="margin-top:18px">${fig('wind-lawson-g3', 'Forma 風舒適度 Lawson（G3 屋面）：左側綠色為 3F、4F 退台，紅色為頂層屋頂')}</div>
     <p class="note">資料來源：Autodesk Forma 風舒適度分析（Lawson 準則）。</p>` },
 
-  { k: '量體比選', cam: [0, 24, 470, -GAP * 1.1, 8, 0], sets: ['cmp'], compare: true, html: () => `
+  { k: '量體比選', cam: [0, 24, 470, -GAP * 1.1, 8, 0], sets: ['cmp'], mass: true, compare: true, html: () => `
     ${eb(8, '三量體比選｜2026-11-09 比選時的數字')}
     <h2>三個量體，<br>只有 G3 三項都過關</h2>
     <p class="lead">把基地分析的結論變成三個條件：<em>省空間、省成本、能綠化</em>。三案外框一樣是 60 × 30 m，用同一套單價比較。</p>
@@ -1314,6 +1365,7 @@ function go(i) {
   bldTarget = c.bld ?? 1;
   explodeTarget = c.explode ? 1 : 0;
   cmp.visible = !!c.compare; ctx.visible = southF.visible = !c.compare && !c.xray; trees.visible = !c.compare && !c.rain; gardenGrp.visible = !!c.heat;
+  massGrp.visible = !!c.mass; storeys.forEach(g => g.visible = !c.mass);
   wind.visible = !!c.wind; pvGrp.visible = !!c.pv; flowGrp.visible = !!c.flow; routeGrp.visible = !!c.routes; wind.material.opacity = c.flow ? 0.3 : 0.7;
   outline.visible = !!c.dims || c.bld === 0; dimLines.visible = !!c.dims;
   frcGrp.visible = false; rainGrp.visible = !!c.rain;
@@ -1417,7 +1469,7 @@ function loop(now) {
   bldAlpha += (bldTarget - bldAlpha) * Math.min(1, dt * 4);
   bld.visible = bldAlpha > 0.02;
   const solid = bldAlpha > 0.97;
-  for (const m of [M.slab, M.green, M.leaf]) { setTransp(m, !solid); m.opacity = bldAlpha; }
+  for (const m of [M.slab, M.green, M.leaf, M.massG3]) { setTransp(m, !solid); m.opacity = bldAlpha; }
   // 雨水回收章：建築全部淡掉，看得到地下的雨水池與管線
   if (CH[cur]?.rain) {
     for (const [m, o] of [[M.slab, 0.25], [M.green, 0.3], [M.struct, 0.18], [M.int, 0.12], [M.ext, 0.1], [M.win, 0.1]]) { setTransp(m, true); m.opacity = o; m.depthWrite = false; }
