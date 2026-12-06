@@ -979,20 +979,38 @@ const IMG_V = '20261127c';   // 換圖時改這個，避免瀏覽器用舊的快
 const fig = (src, cap) => `<figure data-src="img/${src}.jpg?v=${IMG_V}" data-cap="${cap}"><img src="img/${src}.jpg?v=${IMG_V}" alt="${cap}" loading="lazy"><figcaption>${cap}</figcaption></figure>`;
 const eb = (i, txt) => `<div class="eyebrow"><span class="no">${String(i).padStart(2, '0')}</span>${txt}</div>`;
 
+// 各材料近 12 個月成本：目前數量 × 每月單價（混凝土用逐月單價；鋼筋、模板、紅磚 = 目前成本 × 該月指數 ÷ 最新月指數）
+const TREND = (() => {
+  if (!HIST_G3.length) return null;
+  const months = HIST_G3.map(h => h.month), last = months[months.length - 1];
+  const ex = D?.calc?.extra_index || {};
+  const scaled = (cur, sr) => (!cur || !sr || sr[last] == null || months.some(m => sr[m] == null)) ? null : months.map(m => cur * sr[m] / sr[last]);
+  const mats = [
+    { label: '混凝土', color: '#3f8fb0', vals: HIST_G3.map(h => h.cost) },
+    { label: '鋼筋', color: '#d9902b', vals: SHOW_REBAR ? scaled(X.rebarCost, D?.calc?.rebar_index) : null },
+    { label: '模板', color: '#6f9a4c', vals: scaled(X.fwCost, ex.formwork?.series) },
+    { label: '紅磚', color: '#b5523b', vals: scaled(X.brCost, ex.brick?.series) },
+  ].filter(m => m.vals);
+  const total = months.map((_, i) => mats.reduce((t, m) => t + m.vals[i], 0));
+  const all = [...mats, { label: '合計', color: 'var(--ink)', vals: total, dash: true }];
+  for (const m of all) { m.pct = m.vals.map(v => (v / m.vals[0] - 1) * 100); m.last = m.pct[m.pct.length - 1]; }
+  return { months, all, total };
+})();
 function sparkSVG() {
-  if (!HIST_G3.length) return '';
-  const vs = HIST_G3.map(h => h.cost), mn = Math.min(...vs), mx = Math.max(...vs), W = 440, Hh = 110;
-  const xy = vs.map((v, i) => [i / (vs.length - 1) * W, 10 + (1 - (v - mn) / (mx - mn || 1)) * (Hh - 30)]);
-  const d = xy.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-  const last = xy[xy.length - 1];
-  return `<svg class="spark" viewBox="0 0 ${W} ${Hh + 10}" preserveAspectRatio="none" role="img" aria-label="近 12 個月混凝土成本走勢">
-    <path d="${d} L ${W} ${Hh} L 0 ${Hh} Z" fill="var(--accent-soft)" opacity=".7"/>
-    <path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
-    <circle cx="${last[0]}" cy="${last[1]}" r="4" fill="var(--accent)"/>
-    <text x="0" y="${Hh + 10}" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono">${HIST_G3[0].month}</text>
-    <text x="${W}" y="${Hh + 10}" font-size="11" fill="var(--muted)" text-anchor="end" font-family="IBM Plex Mono">${HIST_G3[HIST_G3.length - 1].month}</text>
-    <text x="0" y="10" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono">${wan(mx)} 萬</text>
-  </svg>`;
+  if (!TREND) return '';
+  const W = 440, Hh = 150, ps = TREND.all.flatMap(m => m.pct), mn = Math.min(0, ...ps), mx = Math.max(0, ...ps), n = TREND.months.length;
+  const Y = v => 12 + (1 - (v - mn) / (mx - mn || 1)) * (Hh - 30);
+  const line = m => m.pct.map((v, i) => (i ? 'L' : 'M') + (i / (n - 1) * W).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
+  const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '%';
+  return `<svg class="spark" viewBox="0 0 ${W} ${Hh + 10}" preserveAspectRatio="none" role="img" aria-label="近 12 個月各材料成本走勢" style="height:160px">
+    <line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line)" stroke-width="1" vector-effect="non-scaling-stroke"/>
+    <text x="${W}" y="${Y(0) - 4}" font-size="10" fill="var(--muted)" text-anchor="end" font-family="IBM Plex Mono">0%</text>
+    ${TREND.all.map(m => `<path d="${line(m)}" fill="none" stroke="${m.color}" stroke-width="${m.dash ? 2.5 : 2}" ${m.dash ? 'stroke-dasharray="6 4"' : ''} vector-effect="non-scaling-stroke"/>
+    <circle cx="${W}" cy="${Y(m.last)}" r="3.5" fill="${m.color}"/>`).join('')}
+    <text x="0" y="${Hh + 10}" font-size="11" fill="var(--muted)" font-family="IBM Plex Mono">${TREND.months[0]}</text>
+    <text x="${W}" y="${Hh + 10}" font-size="11" fill="var(--muted)" text-anchor="end" font-family="IBM Plex Mono">${TREND.months[n - 1]}</text>
+  </svg>
+  <div class="legend" style="margin-top:10px">${TREND.all.map(m => `<span><i style="background:${m.color}"></i>${m.label} ${sg(m.last)}</span>`).join('')}</div>`;
 }
 
 const totalCarbon = X.concC + (SHOW_REBAR ? X.rebarC : 0) + X.fwC + X.brC;
@@ -1150,9 +1168,9 @@ const CH = [
     <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）${X.grM2 ? '；綠化單價：新北市政府環保局《參與式屋頂農場技術手冊》、PRO360 達人網報價彙整（www.pro360.com.tw）' : ''}${SOLAR ? '；太陽能建置費：太陽能專家（solarpower.tw）' : ''}。</p>` },
 
   { k: '單價走勢', cam: [170, 24, 184, 0, 8, 0], rot: true, sets: [], xray: true, html: () => `
-    ${eb(11, '單價走勢｜同一個模型 × 每個月的單價')}
+    ${eb(11, '單價走勢｜混凝土・鋼筋・模板・紅磚')}
     <h2>同一棟樓，<br>每個月價錢不一樣</h2>
-    <p class="lead">用目前模型的數量乘上過去 12 個月的單價，就能看出<em>何時發包比較划算</em>。最新 ${HIST_G3.length ? HIST_G3[HIST_G3.length - 1].month : ''}：混凝土 ${HIST_G3.length ? wan(HIST_G3[HIST_G3.length - 1].cost) : '-'} 萬元。</p>
+    <p class="lead">用目前模型的數量乘上過去 12 個月的單價，就能看出<em>何時發包比較划算</em>。${TREND ? `以 ${TREND.months[0]} 為 0%，到 ${TREND.months[TREND.months.length - 1]} ${TREND.all.filter(m => !m.dash).map(m => `${m.label}${m.last >= 0 ? '漲' : '跌'} ${Math.abs(m.last).toFixed(1)}%`).join('、')}，四項合計 ${wan(TREND.total[TREND.total.length - 1])} 萬元。` : ''}</p>
     <div class="rule"></div>
     ${sparkSVG()}
     <p class="note">資料來源：行政院主計總處營造工程物價指數（www.stat.gov.tw），每週自動更新。</p>` },
