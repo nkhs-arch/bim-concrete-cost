@@ -58,7 +58,7 @@
                         <h1 class="font-bold text-sm sm:text-lg text-white tracking-wide leading-snug">BIM 營建成本與碳排估算系統</h1>
                         <span id="sample-badge" class="hidden shrink-0 px-2 py-0.5 text-xs bg-amber-950 text-amber-400 border border-amber-800 rounded-full">示範資料</span>
                     </div>
-                    <p class="hidden sm:block text-xs text-slate-400">Autodesk Forma Takeoff 算量 + Python GitHub Actions 自動計價</p>
+                    <p class="hidden sm:block text-xs text-slate-400">Revit 明細表／Forma Takeoff 算量 + Python + GitHub Actions 自動計價</p>
                 </div>
             </div>
 
@@ -245,7 +245,7 @@
                     <div class="text-base font-bold text-white font-mono truncate" id="active-filename">--</div>
                     <div class="text-xs text-slate-400 mt-0.5 flex items-center space-x-2">
                         <span><i class="fa-regular fa-clock mr-1"></i>匯入日期: <span id="active-date">--</span></span>
-                        <span>•</span>
+                        <span id="active-author-dot">•</span>
                         <span id="active-author">--</span>
                     </div>
                 </div>
@@ -268,7 +268,7 @@
                 </div>
 
                 <p class="text-xs text-slate-400 mb-3">
-                    每週一 08:00 自動檢查：讀取 Takeoff 匯出的體積 → 下載工程會單價與主計總處物價指數 → 重新計算成本 → 更新本頁。上傳新的匯出檔時也會立即重算。
+                    每週一 08:00 自動檢查：讀取 Revit 明細表或 Takeoff 匯出的體積 → 下載工程會單價與主計總處物價指數 → 重新計算成本 → 更新本頁。上傳新的匯出檔時也會立即重算。
                 </p>
 
                 <div class="flex items-center space-x-3">
@@ -340,7 +340,7 @@
                     <h3 class="text-sm font-semibold text-white flex items-center">
                         <i class="fa-solid fa-chart-pie mr-2 text-cyan-400"></i>各結構構件體積占比 (m³)
                     </h3>
-                    <span class="text-xs text-slate-400 font-mono">Forma Takeoff</span>
+                    <span class="text-xs text-slate-400 font-mono" id="pie-source">Forma Takeoff</span>
                 </div>
                 <div class="relative h-64 flex items-center justify-center">
                     <canvas id="volumePieChart"></canvas>
@@ -584,7 +584,7 @@
                     </div>
                     <div class="bg-black/80 rounded-lg p-3 font-mono text-[11px] text-slate-300 h-64 overflow-y-auto space-y-1.5 border border-dark-border" id="terminal-logs"></div>
                 </div>
-                <div class="mt-3 text-[11px] text-slate-400 font-mono">由 scripts/build_data.py 實際輸出</div>
+                <div class="mt-3 text-[11px] text-slate-400 font-mono" id="log-source">由 scripts/build_data.py 實際輸出</div>
             </div>
         </div>
 
@@ -600,7 +600,7 @@
 
     <footer class="bg-dark-card border-t border-dark-border mt-8 py-4">
         <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400 font-mono">
-            BIM 營建成本與碳排估算系統專題成果展示 • Autodesk Forma Takeoff + Python + GitHub Actions
+            BIM 營建成本與碳排估算系統專題成果展示 • Revit 明細表／Forma Takeoff + Python + GitHub Actions
         </div>
     </footer>
 
@@ -814,7 +814,8 @@
             const rebar = isLatest ? data.rebar : null;
             const extra = isLatest && zoneExtra ? zoneExtra : {};
             const parts = [['混凝土', v.cost_at_current_price]];
-            if (rebar) parts.push(['鋼筋', rebar.cost]);
+            const rebarCost = extra.rebarCost ?? rebar?.cost;
+            if (rebar && rebarCost) parts.push(['鋼筋', rebarCost]);
             if (extra.formwork) parts.push(['模板', extra.formwork]);
             if (extra.brick) parts.push(['磚', extra.brick]);
             if (extra.greening) parts.push(['綠化', extra.greening]);
@@ -852,9 +853,11 @@
             const src = sourceOf(v.model_name);
             document.getElementById('active-source').innerText = src;
             document.getElementById('table-source').innerText = src;
+            document.getElementById('pie-source').innerText = src.replace(' 匯出', '');
             document.getElementById('active-filename').innerText = v.model_name;
             document.getElementById('active-date').innerText = v.detected_at;
-            document.getElementById('active-author').innerText = v.author || '--';
+            document.getElementById('active-author').innerText = v.author || '';
+            document.getElementById('active-author-dot').style.display = v.author ? '' : 'none';
             document.getElementById('table-version').innerText = v.version;
 
             document.getElementById('kpi-volume').innerText = v.total_volume.toLocaleString('en-US', { minimumFractionDigits: 2 });
@@ -1098,6 +1101,7 @@
         }
 
         function renderLogs() {
+            document.getElementById('log-source').innerText = /#project=/.test(location.hash) ? '網頁依專案的明細表即時計算' : '由 scripts/build_data.py 實際輸出';
             document.getElementById('terminal-logs').innerHTML = data.logs.map(l =>
                 `<div class="text-slate-400">[${l.time}] <span class="${TAG_COLORS[l.tag] || 'text-slate-300'}">${l.tag}</span> ${l.msg}</div>`
             ).join('');
@@ -1978,7 +1982,7 @@
                     const net = types.reduce((s, t) => s + t.volume * (calc.rebar_ratios[t.key]?.[t.type] || 0) / 1000, 0);
                     v.rebar_tco2e = Math.round(net * (1 + rb.loss_rate) * rb.carbon.factor * 10) / 10;
                 }
-                log('TAKEOFF', `${v.version} ${pv.file}：${Object.keys(elements).length} 類構件，總體積 ${v.total_volume.toLocaleString('en-US', { minimumFractionDigits: 2 })} m³`);
+                log('MODEL', `${v.version} ${pv.file}：${Object.keys(elements).length} 類構件，總體積 ${v.total_volume.toLocaleString('en-US', { minimumFractionDigits: 2 })} m³`);
                 return v;
             });
             const latest = data.versions[data.versions.length - 1];
@@ -2587,7 +2591,7 @@
             const SUM_KEYS = ['volume', 'concrete', 'rebarT', 'rebarCost', 'carbon', 'concreteC', 'rebarC', 'fwC', 'brickC', 'fwM2', 'fwCost', 'brickM2', 'brickPcs', 'brickCost', 'greenM2', 'greenCost', 'pvN', 'pvKwp', 'pvKwh', 'pvCost', 'pvIncome', 'pvCo2'];
             const total = rows.reduce((t, r) => { for (const k of SUM_KEYS) t[k] += r[k]; return t; },
                 { label: '合計', ...Object.fromEntries(SUM_KEYS.map(k => [k, 0])) });
-            zoneExtra = { formwork: showFw ? total.fwCost : 0, brick: showBrick ? total.brickCost : 0, greening: showGreen ? total.greenCost : 0, solar: showSolar ? total.pvCost : 0,
+            zoneExtra = { formwork: showFw ? total.fwCost : 0, brick: showBrick ? total.brickCost : 0, greening: showGreen ? total.greenCost : 0, rebarCost: showRebar ? total.rebarCost : 0, solar: showSolar ? total.pvCost : 0,
                 fwM2: total.fwM2, fwC: zoneRates ? total.fwC : 0, brickPcs: total.brickPcs, brickM2: total.brickM2, brickC: zoneRates ? total.brickC : 0 };
             renderCostKpi();
             document.getElementById('zone-foot').innerHTML = rows.length > 1 ? `<tr>${cols.map(c => td(c, total)).join('')}</tr>` : '';
