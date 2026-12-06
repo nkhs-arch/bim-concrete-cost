@@ -1358,7 +1358,7 @@ const CH = [
     </div>
     <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）；成本網站 github.com/nkhs-arch/bim-concrete-cost。</p>` },
 
-  { k: '建材成本', cam: [50, 22, 168, 0, 8, 0], sets: [], xray: true, slabHL: true, html: () => `
+  { k: '建材成本', cam: [50, 22, 168, 0, 8, 0], sets: [], explode: true, xray: true, html: () => `
     ${eb(10, '建材成本｜' + COSTS.map(c => c[0]).join('・'))}
     <h2>結構與主要建材成本<br>約 ${wan(costTotal)} 萬元</h2>
     <p class="lead">${Object.entries(X.byCat).map(([k, v]) => `${k} ${fmt(v)}`).join('、')}，共 <em>${fmt(X.vol, 1)} m³</em> 混凝土 × 北區 ${PRICE_MONTH} 單價每 m³ ${fmt(PRICE280)} 元${SHOW_REBAR ? `；鋼筋依鋼筋比（加 10% 損耗）共 ${fmt(X.rebarT, 1)} 噸，SD420W 每噸 ${fmt(R.price)} 元` : ''}；模板依模型面積計算 ${fmt(X.fwM2)} m²${X.brM2 ? `；紅磚牆 ${fmt(X.brM2)} m²（連工帶料）` : ''}${X.grM2 ? `；退台與屋頂綠化 ${fmt(X.grM2)} m²（佛甲草、草坪、灌木、木平台、透水步道）` : ''}${SOLAR ? `；太陽能光電 ${fmt(SOLAR.kwp, 1)} kWp（${SOLAR.n} 片）` : ''}。</p>
