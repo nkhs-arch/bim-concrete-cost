@@ -108,6 +108,7 @@ table.cmp .win{color:var(--accent)}
 figure{margin:0;cursor:zoom-in}
 figure img{width:100%;display:block;border:1px solid var(--line);aspect-ratio:16/9;object-fit:cover;background:var(--line)}
 .figs.wide img{aspect-ratio:3/1}
+.figs.auto img{aspect-ratio:auto}
 figcaption{font-size:11.5px;color:var(--muted);margin-top:5px}
 .btn{display:inline-flex;align-items:center;gap:8px;margin-top:18px;background:var(--ink);color:var(--bg);border:none;padding:11px 18px;font-size:14px;border-radius:3px;cursor:pointer;text-decoration:none}
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--ink-2)}
@@ -1080,7 +1081,7 @@ function flyTo(pose, dur = 1800) {
 /* ---------- 章節 ---------- */
 const bar = (name, val, max, txt, hl) => `<div class="bar${hl ? ' hl' : ''}"><span>${name}</span><span class="t"><i style="width:${Math.max(2, val / max * 100)}%"></i></span><span class="n">${txt}</span></div>`;
 const stat = (v, u, k, hl) => `<div class="stat${hl ? ' hl' : ''}"><div class="v">${v}<small>${u}</small></div><div class="k">${k}</div></div>`;
-const IMG_V = '20261206c';   // 換圖時改這個，避免瀏覽器用舊的快取圖
+const IMG_V = '20261206d';   // 換圖時改這個，避免瀏覽器用舊的快取圖
 const fig = (src, cap) => `<figure data-src="img/${src}.jpg?v=${IMG_V}" data-cap="${cap}"><img src="img/${src}.jpg?v=${IMG_V}" alt="${cap}" loading="lazy"><figcaption>${cap}</figcaption></figure>`;
 const eb = (i, txt) => `<div class="eyebrow"><span class="no">${String(i).padStart(2, '0')}</span>${txt}</div>`;
 
@@ -1253,6 +1254,7 @@ const CH = [
     <h2>設計告一段落，<br>成本馬上算好</h2>
     <p class="lead">我們做了一個網站，把 Revit 明細表的體積乘上<em>政府公布的最新單價</em>，單價每月更新，成本自動重算。</p>
     <div class="rule"></div>
+    <div class="figs one auto" style="margin:4px 0 18px">${fig('cost-dashboard', '成本網站儀表板｜選手大樓-新版（G3）：構件體積占比、階段成本')}</div>
     <div class="flow">
       <div class="st"><span class="d">1</span><div><b>Revit／Forma 匯出數量</b><p>柱、梁、樓板、RC 牆、磚牆明細表（類別、樓層、類型、數量、體積、面積）</p></div></div>
       <div class="st"><span class="d">2</span><div><b>參數映射</b><p>自動辨認欄位與類型名稱，B1-450x750 → 45X75 對照鋼筋比</p></div></div>
