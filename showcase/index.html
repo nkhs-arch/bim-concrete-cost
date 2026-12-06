@@ -1165,7 +1165,7 @@ const CH = [
     </div>
     <div class="legend"><span>單位 萬元</span></div>
     <div class="stats">${stat(wan(costTotal), '萬', '合計', true)}${stat(fmt(X.vol, 1), 'm³', '混凝土')}</div>
-    <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）${X.grM2 ? '；綠化單價：新北市政府環保局《參與式屋頂農場技術手冊》、PRO360 達人網報價彙整（www.pro360.com.tw）' : ''}${SOLAR ? '；太陽能建置費：太陽能專家（solarpower.tw）' : ''}。</p>` },
+    <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格、公共工程價格資料庫「普通模板」（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）${X.grM2 ? '；綠化單價：新北市政府環保局《參與式屋頂農場技術手冊》、PRO360 達人網報價彙整（www.pro360.com.tw）' : ''}${SOLAR ? '；太陽能建置費：太陽能專家（solarpower.tw）' : ''}。</p>` },
 
   { k: '單價走勢', cam: [170, 24, 184, 0, 8, 0], rot: true, sets: [], xray: true, html: () => `
     ${eb(11, '單價走勢｜混凝土・鋼筋・模板・紅磚')}
