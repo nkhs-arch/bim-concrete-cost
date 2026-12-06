@@ -384,6 +384,9 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuff
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// 陰影圖只在太陽、建物或章節改變時重算（旋轉鏡頭不影響陰影），省掉每格一次整個場景的陰影繪製
+renderer.shadowMap.autoUpdate = false;
+let shadowDirty = true, shadowSig = '', shadowAt = 0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 stage.appendChild(renderer.domElement);
 const labelR = new CSS2DRenderer({ element: document.getElementById('labels') });
@@ -468,7 +471,19 @@ city.rotation.y = -SITE.rot;
 { const rx = -SITE.nwX, ry = -SITE.nwY; city.position.set(rx * CU[0] + ry * CU[1] - OX, 0, rx * CV[0] + ry * CV[1] - OY); }
 const ctx = new THREE.Group(); city.add(ctx);
 const toData = (X, Y) => { const rx = X - SITE.nwX, ry = Y - SITE.nwY; return [rx * CU[0] + ry * CU[1], rx * CV[0] + ry * CV[1]]; };
+// 合併多個非索引 BufferGeometry（只合併共同屬性）
+function mergeGeos(gs) {
+  const names = Object.keys(gs[0].attributes).filter(n => gs.every(g => g.attributes[n]));
+  const out = new THREE.BufferGeometry();
+  for (const n of names) {
+    const sz = gs[0].attributes[n].itemSize, arr = new Float32Array(gs.reduce((a, g) => a + g.attributes[n].count * sz, 0));
+    let o = 0; for (const g of gs) { arr.set(g.attributes[n].array, o); o += g.attributes[n].array.length; }
+    out.setAttribute(n, new THREE.BufferAttribute(arr, sz));
+  }
+  out.computeBoundingSphere(); return out;
+}
 fetch('context.txt').then(r => r.text()).then(txt => {
+  const ctxGeos = [];
   for (const line of txt.split('\n')) {
     if (!line.trim() || line[0] === '#') continue;
     const [c, hs, name] = line.split('|'); const n = c.trim().split(/\s+/).map(Number);
@@ -478,7 +493,13 @@ fetch('context.txt').then(r => r.text()).then(txt => {
     let h = +hs; if (!h) h = (name || '').startsWith('S') ? 15 : 3.4 * (3 + Math.abs(Math.round(cx * 7 + cy * 13)) % 5);
     const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, -y)));
     const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false }); geo.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(geo, M.ctx); m.castShadow = m.receiveShadow = true; ctx.add(m); addEdges(m, M.ctxEdge);
+    ctxGeos.push(geo.index ? geo.toNonIndexed() : geo);
+  }
+  // 周邊建物合併成一個 mesh＋一組邊線（約 300 棟 → 2 次繪製），外觀不變、大幅降低 CPU
+  if (ctxGeos.length) {
+    const m = new THREE.Mesh(mergeGeos(ctxGeos), M.ctx); m.castShadow = m.receiveShadow = true; ctx.add(m);
+    ctx.add(new THREE.LineSegments(mergeGeos(ctxGeos.map(g => new THREE.EdgesGeometry(g, 25))), M.ctxEdge));
+    ctxGeos.forEach(g => g.dispose()); shadowDirty = true;
   }
 }).catch(() => { });
 const southF = new THREE.Group(); world.add(southF); // 南側工廠已在開放街圖中
@@ -659,6 +680,24 @@ if (PVD) {   // 模型排板：[x, y, 寬, 深]；頂層放在屋頂上，3F、4
   }
 }
 pvGrp.visible = false;
+// 同一樓層、同材質的構件合併成一個 mesh（約 1,900 個物件 → 數十個），外觀不變、大幅降低繪製次數
+function mergeGroup(g) {
+  const buckets = new Map();
+  for (const o of [...g.children]) {
+    if (o.isInstancedMesh || o.children.length || !(o.isMesh || o.isLineSegments)) continue;
+    const k = [o.type, o.material.uuid, o.castShadow, o.receiveShadow, o.renderOrder].join('|');
+    if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(o);
+  }
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map(o => { o.updateMatrix(); const gg = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrix); return gg; });
+    const f = list[0], m = new (f.isLineSegments ? THREE.LineSegments : THREE.Mesh)(mergeGeos(geos), f.material);
+    m.castShadow = f.castShadow; m.receiveShadow = f.receiveShadow; m.renderOrder = f.renderOrder;
+    for (const o of list) { g.remove(o); o.geometry.dispose(); }
+    geos.forEach(x => x.dispose()); g.add(m);
+  }
+}
+storeys.forEach(mergeGroup); mergeGroup(pvGrp);
 // FRC 兩層高空間
 const frcGrp = new THREE.Group(); bld.add(frcGrp);
 boxAt(frcGrp, 30.2, 0.2, BW - 0.2, 14.8, LV['3F'] + 0.05, LV.RF - 0.1, M.frc, null); frcGrp.visible = false;
@@ -1339,8 +1378,15 @@ addEventListener('resize', () => { resize(); const c = CH[cur]; if (c) { const [
 resize();
 const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const compass = document.querySelector('#compass svg');
-let last = performance.now();
+let last = performance.now(), userT = 0, dragging = false;
+controls.addEventListener('start', () => { dragging = true; });
+controls.addEventListener('end', () => { dragging = false; userT = performance.now(); });
+addEventListener('wheel', () => { userT = performance.now(); }, { passive: true });
 function loop(now) {
+  requestAnimationFrame(loop);
+  // 只有慢速自轉時降到約 30 fps（看不出差別，CPU 減半）；轉場、拖曳、縮放時維持全速
+  const busy = camAnim || dragging || now - userT < 1500;
+  if (!busy && now - last < 30) return;
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (camAnim) {
     const k = Math.min(1, (now - camAnim.s) / camAnim.dur), e = ease(k);
@@ -1391,13 +1437,15 @@ function loop(now) {
   // 自動播放進度
   if (auto && nav.children[cur]) nav.children[cur].querySelector('.pg').style.width = Math.min(100, (now - tStart) / durOf(cur) * 100) + '%';
   [...nav.children].forEach((b, j) => { if (j !== cur || !auto) b.querySelector('.pg').style.width = '0'; });
+  const sp = sun.position, sig = `${sp.x.toFixed(2)},${sp.y.toFixed(2)},${sp.z.toFixed(2)}|${explodeT.toFixed(4)}|${bldAlpha.toFixed(3)}|${cur}|${bld.visible}`;
+  if (sig !== shadowSig) { shadowSig = sig; shadowDirty = true; }
+  if (shadowDirty || now - shadowAt > 2000) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; shadowAt = now; }
   renderer.render(scene, camera); labelR.render(scene, camera);
   // 手機：文字區在下方，跑到文字區後面的 3D 標籤先藏起來，避免疊字
   if (innerWidth < 900 || innerHeight > innerWidth) {
     const top = panel.getBoundingClientRect().top - 8;
     for (const el of document.querySelectorAll('#labels .lbl')) el.style.visibility = el.getBoundingClientRect().bottom > top ? 'hidden' : '';
-  } 
-  requestAnimationFrame(loop);
+  }
 }
 const start = parseInt(location.hash.slice(1));
 const p0 = camPose(-60, 55, 900, 0, 0, 0); camera.position.copy(p0.pos); controls.target.copy(p0.tgt);
