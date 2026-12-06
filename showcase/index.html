@@ -1081,7 +1081,7 @@ function flyTo(pose, dur = 1800) {
 /* ---------- 章節 ---------- */
 const bar = (name, val, max, txt, hl) => `<div class="bar${hl ? ' hl' : ''}"><span>${name}</span><span class="t"><i style="width:${Math.max(2, val / max * 100)}%"></i></span><span class="n">${txt}</span></div>`;
 const stat = (v, u, k, hl) => `<div class="stat${hl ? ' hl' : ''}"><div class="v">${v}<small>${u}</small></div><div class="k">${k}</div></div>`;
-const IMG_V = '20261206d';   // 換圖時改這個，避免瀏覽器用舊的快取圖
+const IMG_V = '20261206e';   // 換圖時改這個，避免瀏覽器用舊的快取圖
 const fig = (src, cap) => `<figure data-src="img/${src}.jpg?v=${IMG_V}" data-cap="${cap}"><img src="img/${src}.jpg?v=${IMG_V}" alt="${cap}" loading="lazy"><figcaption>${cap}</figcaption></figure>`;
 const eb = (i, txt) => `<div class="eyebrow"><span class="no">${String(i).padStart(2, '0')}</span>${txt}</div>`;
 
@@ -1195,14 +1195,14 @@ const CH = [
     <div id="seasonBody">${SEASON.summer.body}</div>
     <p class="note">資料來源：Autodesk Forma 日照分析（2026-10-31）；三維陰影依太陽位置公式即時計算。</p>` },
 
-  { k: '微氣候', cam: [-10, 50, 240, 0, 2, 0], sets: [], mass: true, heat: true, html: () => `
+  { k: '微氣候', cam: [-10, 50, 240, 0, 2, 0], sets: [], mass: true, heat: true, pv: true, html: () => `
     ${eb(4, '微氣候｜夏季熱壓力')}
-    <h2>夏天很熱，<br>遮蔭有用</h2>
-    <p class="lead">七月正午整片基地都在高溫區，有樹蔭和建築陰影的地方明顯比較涼。所以戶外空間要<em>搭配植栽與遮蔭</em>，屋頂做綠化也能降低頂樓溫度。</p>
+    <h2>夏天很熱，<br>退台座位做遮陽棚</h2>
+    <p class="lead">七月正午整片基地都在高溫區，有樹蔭和建築陰影的地方明顯比較涼。所以 3F、4F 退台的座位區上方做<em>光電遮陽棚</em>：下面坐人遮陰、上面發電；其他地方鋪草坪、佛甲草和灌木，降低屋頂溫度。</p>
     <div class="rule"></div>
-    <div class="figs one">${fig('micro-july-g3', 'Forma 微氣候｜七月正午的氣溫（G3）')}</div>
-    <p class="note">資料來源：Autodesk Forma 微氣候分析。</p>` },
-
+    <div class="stats">${stat('21', '片', '光電遮陽棚（3F 12＋4F 9）')}${stat('9', '桌', '遮陽棚下座位（3F 5＋4F 4）')}</div>
+    <div class="figs" style="margin-top:18px">${fig('terrace-plan', 'G3 退台規劃｜3F 屋頂花園、4F 退台（光電遮陽棚、座位、綠化）')}${fig('micro-july-g3', 'Forma 微氣候｜七月正午的氣溫（G3）')}</div>
+    <p class="note">資料來源：Autodesk Forma 微氣候分析；G3 退台規劃（2026-12-04）、屋頂綠化與太陽能規劃 v4（2026-12-05）。</p>` },
   { k: '太陽能', cam: [-30, 52, 160, 0, 10, 0], sets: ['pv'], mass: true, pv: true, html: () => `
     ${eb(5, '能源｜屋頂光電潛力')}
     ${SOLAR ? `<h2>${SOLAR.n} 片光電板，<br>一年約 ${fmt(SOLAR.kwh / 1e4, 1)} 萬度電</h2>
