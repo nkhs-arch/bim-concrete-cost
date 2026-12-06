@@ -1100,7 +1100,7 @@ const CH = [
     <h2>L 形擋風，<br>退台綠化在背風面</h2>
     <p class="lead">G3 把 FRC 機器人場地放在東北角、做成兩層高的 L 形，擋住北側與東側的風，西南角的兩層退台綠化達到<em>「靜坐／站立」等級</em>，不用另外加擋風屏。</p>
     <div class="rule"></div>
-    <div class="stats">${stat('79 / 20 / 1', '%', '地面風（Lawson 嚴格）各等級占比')}${stat('0', '座', '需要的擋風屏', true)}</div>
+    <div class="stats">${stat('79 / 20 / 1', '%', '地面風 Lawson 等級：靜坐／站立／行走')}${stat('0', '座', '需要的擋風屏', true)}</div>
     <div class="figs one" style="margin-top:18px">${fig('wind-lawson', 'Forma 風舒適度 Lawson（無量體）')}</div>
     <p class="note">資料來源：Autodesk Forma 風舒適度分析（Lawson 準則）。</p>` },
 
@@ -1128,7 +1128,7 @@ const CH = [
     <div class="figs one wide" style="margin-top:14px">${fig('solar', 'Forma 太陽能分析（G3 頂層屋頂，0–10° 平面）')}</div>` },
 
   { k: '量體比選', cam: [0, 24, 470, -GAP * 1.1, 8, 0], sets: ['cmp'], compare: true, html: () => `
-    ${eb(8, '三量體比選｜依分析結果')}
+    ${eb(8, '三量體比選｜2026-11-09 比選時的數字')}
     <h2>三個量體，<br>只有 G3 三項都過關</h2>
     <p class="lead">把基地分析的結論變成三個條件：<em>省空間、省成本、能綠化</em>。三案外框一樣是 60 × 30 m，用同一套單價比較。</p>
     <div class="rule"></div>
@@ -1187,6 +1187,7 @@ const CH = [
       ${X.brC ? bar('紅磚', X.brC, totalCarbon, fmt(X.brC, 1)) : ''}
     </div>
     <div class="legend"><span>單位 tCO₂e</span></div>
+    ${SOLAR ? `<p class="sub" style="margin-top:14px">屋頂太陽能每年發電約 ${fmt(SOLAR.kwh / 10000, 1)} 萬度，可<em>每年減碳 ${fmt(SOLAR.co2, 1)} t</em>（電力排碳係數 ${SOLAR.ef} kgCO₂e/度）。</p>` : ''}
     <p class="note">資料來源：內政部建築研究所《低碳（低蘊含碳）建築評估手冊》（LEBR）建材碳排係數。</p>` },
 
   ...(g3.M ? [{ k: '雨水回收', cam: [-35, 14, 125, 0, 2, 0], sets: ['rain'], xray: true, rain: true, html: () => `
