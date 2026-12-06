@@ -780,9 +780,9 @@ label('北 4.64 m', 8, -2.3, 1, 'dim', ['site']);
 label('南 5.75 m', 8, 32.9, 1, 'dim', ['site']);
 label(`東 ${EAST_GAP} m`, (BW + 67.24) / 2, 15, 1, 'dim', ['site']);
 label(`建築外框 ${BW} × 30 m`, BW / 2, 15, 1.5, 'big', ['site', 'nomass']);
-label('<b>第一量體</b>4 層方盒<br><small>7,200 m² · 約 5,000 萬</small>', 30 - 2 * GAP, 15, 22, 'big', ['cmp']);
-label('<b>第二量體 A</b>南向退台<br><small>6,300 m² · 約 5,000 萬</small>', 30 - GAP, 15, 26, 'big', ['cmp']);
-label('<b>第三量體 G3</b>L 形退台 ✓<br><small>5,850 m² · 約 4,610 萬</small>', 30, 15, 24, 'big win', ['cmp']);
+const CMP_L = [label('<b>第一量體</b>4 層方盒<br><small>7,200 m²</small>', 30 - 2 * GAP, 15, 22, 'big', ['cmp']),
+label('<b>第二量體 A</b>南向退台<br><small>6,300 m²</small>', 30 - GAP, 15, 26, 'big', ['cmp']),
+label('<b>第三量體 G3</b>L 形退台 ✓<br><small>5,850 m²</small>', 30, 15, 24, 'big win', ['cmp'])];
 label('退台綠化', 6, 20, LV['3F'] + 2.5, '', ['green']);
 { // A、B 底部連通，標成一組
   const ab = RAIN.tanks.filter(t => /[AB]$/.test(t.name)), rest = RAIN.tanks.filter(t => !ab.includes(t));
@@ -1070,6 +1070,9 @@ function sparkSVG() {
 const totalCarbon = X.concC + (SHOW_REBAR ? X.rebarC : 0) + X.fwC + X.brC;
 const COSTS = [['混凝土', X.conc], ['鋼筋', SHOW_REBAR ? X.rebarCost : 0], ['模板', X.fwCost], ['紅磚', X.brCost], ['綠化', X.grCost], ['太陽能', SOLAR ? SOLAR.cost : 0]].filter(c => c[1] > 0);
 const costTotal = COSTS.reduce((t, c) => t + c[1], 0);
+// 08 量體比選：三案都用 G3 現行模型的每 m² 結構與主要建材成本 × 各案總樓地板
+const COST_M2 = costTotal / GFA_TOTAL, CMP_GFA = [7200, 6300, 5850], CMP_COST = CMP_GFA.map(a => a * COST_M2);
+CMP_L.forEach((o, i) => { const sm = o.element.querySelector('small'); if (sm) sm.textContent = `${fmt(CMP_GFA[i])} m² · 約 ${fmt(CMP_COST[i] / 1e4)} 萬`; });
 const els = V.elements || {};
 const volMax = Math.max(...['floors', 'columns', 'beams'].map(k => (els[k] || {}).volume || 0));
 
@@ -1191,9 +1194,9 @@ const CH = [
       <tr><td>最高（m）</td><td>15.5</td><td>21.3</td><td class="win">17.6</td></tr>
       <tr><td>綠化平台（m²）</td><td>0</td><td>600</td><td class="win">525</td></tr>
       <tr><td>平台風環境</td><td>–</td><td>需擋風屏</td><td class="win">靜坐／站立</td></tr>
-      <tr><td>材料費估算（萬）</td><td>5,000</td><td>5,000</td><td class="win">4,610</td></tr>
+      <tr><td>建材成本估算（萬）</td><td>${fmt(CMP_COST[0] / 1e4)}</td><td>${fmt(CMP_COST[1] / 1e4)}</td><td class="win">${fmt(CMP_COST[2] / 1e4)}</td></tr>
     </tbody></table>
-    <p class="note">資料來源：2026-11-09 量體比選簡報；材料單價：混凝土 2,600 元/m³、鋼筋 18,750 元/t、模板 600 元/m²、綠屋頂 4,500 元/m²。</p>` },
+    <p class="note">資料來源：2026-11-09 量體比選簡報；建材成本＝G3 模型每 m² 結構與主要建材成本約 ${fmt(COST_M2)} 元（10 章合計 ÷ 總樓地板 ${fmt(GFA_TOTAL)} m²）× 各案總樓地板。</p>` },
 
   { k: '成本系統', cam: [30, 24, 192, 0, 9, 0], sets: [], explode: true, xray: true, html: () => `
     ${eb(9, 'BIM 成本自動估算｜5D')}
