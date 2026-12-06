@@ -591,7 +591,7 @@ for (const [lv, arr] of Object.entries(g3.slabs)) for (const s of arr) {
   geo.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(geo, green ? M.green : M.slab);
   m.position.y = LV[lv] - (green ? 0.2 : t) + 0.001; m.castShadow = m.receiveShadow = true;
-  storeys[SI(lv)].add(m); addEdges(m);
+  storeys[SI(lv)].add(m); // 板的邊線改由下面「樓板補滿」統一畫外框
   (green ? greenMeshes : slabMeshes).push(m); if (lv === 'RF') roofMeshes.push({ m, s });
   if (green) { // 屋頂花園小灌木
     const [x0, y0] = s.poly[0][0], xs = s.poly[0].map(p => p[0]), ys = s.poly[0].map(p => p[1]);
@@ -743,6 +743,47 @@ const massGrp = new THREE.Group(); bld.add(massGrp); massGrp.visible = false;
   }
   const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   massGrp.add(new THREE.LineSegments(eg, M.edge));
+  // 細部模型的樓板：Revit 的板是梁與梁之間一塊一塊，直接畫會露出梁縫、看起來很碎。
+  // 用同一套網格把每層板補成完整一片（板外擴 0.4 m 蓋住梁頂），只畫外框線；樓梯、天窗等大開口保留
+  const grid = (slabs, R) => {
+    const rings = slabs.map(x => { const r = x.poly[0], xs = r.map(q => q[0]), ys = r.map(q => q[1]); return { r, x0: Math.min(...xs) - d, x1: Math.max(...xs) + d, y0: Math.min(...ys) - d, y1: Math.max(...ys) + d }; });
+    const G = new Uint8Array(NX * NY);
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) {
+      const x = X0 + (i + 0.5) * st, y = Y0 + (j + 0.5) * st;
+      if (rings.some(g => x >= g.x0 && x <= g.x1 && y >= g.y0 && y <= g.y1 && offs.some(([dx, dy]) => pip(x + dx, y + dy, g.r)))) G[j * NX + i] = 1;
+    }
+    return G;
+  };
+  const boxes = (G, parent, z0, z1, mat) => {
+    const used = new Uint8Array(NX * NY);
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      if (!G[j * NX + i] || used[j * NX + i]) continue;
+      let w = 0; while (i + w < NX && G[j * NX + i + w] && !used[j * NX + i + w]) w++;
+      let h = 1; while (j + h < NY) { let ok = true; for (let q = 0; q < w; q++) if (!G[(j + h) * NX + i + q] || used[(j + h) * NX + i + q]) { ok = false; break; } if (!ok) break; h++; }
+      for (let a = 0; a < h; a++) for (let q = 0; q < w; q++) used[(j + a) * NX + i + q] = 1;
+      boxAt(parent, X0 + i * st, Y0 + j * st, X0 + (i + w) * st, Y0 + (j + h) * st, z0, z1, mat, null);
+    }
+  };
+  const outlineAt = (G, zs, out) => {
+    const at = (i, j) => i >= 0 && j >= 0 && i < NX && j < NY && G[j * NX + i];
+    const W = (x, y, z) => { const [X, Z] = P(x, y); out.push(X, z, Z); };
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+      if (!at(i, j)) continue;
+      const x = X0 + i * st, y = Y0 + j * st;
+      for (const [di, dj, ax, ay, bx, by] of [[-1, 0, 0, 0, 0, st], [1, 0, st, 0, st, st], [0, -1, 0, 0, st, 0], [0, 1, 0, st, st, st]])
+        if (!at(i + di, j + dj)) for (const z of zs) { W(x + ax, y + ay, z); W(x + bx, y + by, z); }
+    }
+  };
+  for (const lv of LV_NAMES) {
+    const arr = g3.slabs[lv] || [], z = LV[lv], line = [];
+    const Gs = grid(arr.filter(x => !x.t.includes('綠屋頂')), 1), Gg = grid(arr.filter(x => x.t.includes('綠屋頂')), 1);
+    for (let q = 0; q < Gs.length; q++) if (Gg[q]) Gs[q] = 0;   // 綠化區以綠屋頂為準
+    boxes(Gs, storeys[SI(lv)], z - 0.3, z + 0.006, M.slab); outlineAt(Gs, [z + 0.006, z - 0.3], line);
+    boxes(Gg, storeys[SI(lv)], z - 0.2, z + 0.306, M.green); outlineAt(Gg, [z + 0.306], line);
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(line, 3));
+    storeys[SI(lv)].add(new THREE.LineSegments(lg, M.edge));
+  }
+  storeys.forEach(mergeGroup);
   // 退台綠化：量體上也標出綠色
   for (const lv of LV_NAMES) for (const sl of g3.slabs[lv] || []) if (sl.t.includes('綠屋頂')) {
     const r = sl.poly[0], xs = r.map(q => q[0]), ys = r.map(q => q[1]);
