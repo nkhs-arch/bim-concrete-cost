@@ -1147,13 +1147,13 @@ const CH = [
     <p class="lead">我們做了一個網站，把 Revit 明細表的體積乘上<em>政府每月公布的最新單價</em>，每週自動更新，不用再手動查價。</p>
     <div class="rule"></div>
     <div class="flow">
-      <div class="st"><span class="d">1</span><div><b>Revit／Forma 匯出數量</b><p>結構柱、梁、樓板明細表（類別、樓層、類型、體積）</p></div></div>
+      <div class="st"><span class="d">1</span><div><b>Revit／Forma 匯出數量</b><p>柱、梁、樓板、RC 牆、磚牆明細表（類別、樓層、類型、數量、體積、面積）</p></div></div>
       <div class="st"><span class="d">2</span><div><b>參數映射</b><p>自動辨認欄位與類型名稱，B1-450x750 → 45X75 對照鋼筋比</p></div></div>
-      <div class="st hl"><span class="d">3</span><div><b>抓政府開放資料</b><p>工程會混凝土、鋼筋價格 × 主計總處營造物價指數；環境部碳足跡係數</p></div></div>
+      <div class="st hl"><span class="d">3</span><div><b>抓政府開放資料</b><p>工程會混凝土、鋼筋價格 × 主計總處營造物價指數；建研所 LEBR 碳排係數</p></div></div>
       <div class="st"><span class="d">4</span><div><b>GitHub Actions 每週一自動計算</b><p>偵測模型改版，自動建立 V1、V2… 版本</p></div></div>
       <div class="st"><span class="d">5</span><div><b>網頁儀表板</b><p>成本、鋼筋、碳排、12 個月走勢、階段成本、樓層分區</p></div></div>
     </div>
-    <p class="note">資料來源：結構練習模型（${V.version}）Revit 明細表。</p>` },
+    <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）；成本網站 github.com/nkhs-arch/bim-concrete-cost。</p>` },
 
   { k: '工程成本', cam: [55, 22, 168, 0, 8, 0], sets: [], xray: true, slabHL: true, html: () => `
     ${eb(10, '工程成本｜' + COSTS.map(c => c[0]).join('・'))}
@@ -1164,7 +1164,7 @@ const CH = [
       ${COSTS.map((c, i) => bar(c[0], c[1], Math.max(...COSTS.map(x => x[1])), wan(c[1]), i === 0)).join('')}
     </div>
     <div class="legend"><span>單位 萬元</span></div>
-    <div class="stats">${stat(wan(costTotal), '萬', '合計', true)}${stat(fmt(X.fwM2), 'm²', '模板')}</div>
+    <div class="stats">${stat(wan(costTotal), '萬', '合計', true)}${stat(fmt(X.vol, 1), 'm³', '混凝土')}</div>
     <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）${X.grM2 ? '；綠化單價：新北市政府環保局《參與式屋頂農場技術手冊》、PRO360 達人網報價彙整（www.pro360.com.tw）' : ''}${SOLAR ? '；太陽能建置費：太陽能專家（solarpower.tw）' : ''}。</p>` },
 
   { k: '單價走勢', cam: [170, 24, 184, 0, 8, 0], rot: true, sets: [], xray: true, html: () => `
@@ -1210,14 +1210,14 @@ const CH = [
     return `
     ${eb(g3.M ? 14 : 13, '階段成本｜依施工順序')}
     <h2>從基礎到屋頂，<br>每一層花多少</h2>
-    <p class="lead">把 G3 的數量依樓層拆開（筏基含基礎版與地梁），照<em>施工順序</em>排列，就知道每個階段要準備多少經費${top.level ? `；最高的是 ${top.level}，約 ${wan(top.sum)} 萬元` : ''}。</p>
+    <p class="lead">把 G3 的數量依樓層拆開（筏基含基礎版與地梁），照<em>施工順序</em>排列，就知道每個階段要準備多少經費${top.level ? `；最高的是${top.level}，約 ${wan(top.sum)} 萬元` : ''}。</p>
     <div class="rule"></div>
     <div class="bars">${STAGES.map(t => bar(t.level, t.sum, mx, wan(t.sum), t === top)).join('')}</div>
     <div class="legend"><span>單位 萬元</span></div>
     <table class="cmp"><thead><tr><th>階段</th><th>混凝土</th>${hasR ? '<th>鋼筋</th>' : ''}<th>模板</th>${hasB ? '<th>紅磚</th>' : ''}${hasG ? '<th>綠化</th>' : ''}${hasP ? '<th>太陽能</th>' : ''}<th>累計</th></tr></thead><tbody>
       ${STAGES.map(t => `<tr><td>${t.level}</td><td>${wan(t.conc)}</td>${hasR ? `<td>${wan(t.rebar)}</td>` : ''}<td>${wan(t.fw)}</td>${hasB ? `<td>${wan(t.br)}</td>` : ''}${hasG ? `<td>${wan(t.gr)}</td>` : ''}${hasP ? `<td>${wan(t.pv)}</td>` : ''}<td class="win">${wan(t.acc)}</td></tr>`).join('')}
     </tbody></table>
-    <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}），單價同 11 工程成本。</p>`; } },
+    <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}），單價同 10 工程成本。</p>`; } },
 
   { k: '現場試算', cam: [-20, 40, 460, 0, 0, 0], rot: true, sets: [], dur: 20, html: () => `
     ${eb(g3.M ? 15 : 14, '動手試試看')}
