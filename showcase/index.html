@@ -1155,10 +1155,10 @@ const CH = [
   { k: '風舒適', cam: [212, 32, 190, 0, 6, 0], sets: ['green', 'flow'], wind: true, flow: true, html: () => `
     ${eb(5, '風環境｜Lawson 舒適度')}
     <h2>L 形擋風，<br>退台綠化在背風面</h2>
-    <p class="lead">G3 把 FRC 機器人場地放在東北角、做成兩層高的 L 形，擋住北側與東側的風，西南角的兩層退台綠化達到<em>「靜坐／站立」等級</em>，不用另外加擋風屏。</p>
+    <p class="lead">G3 把 FRC 機器人場地放在東北角、做成兩層高的 L 形，擋住北側與東側的風：周邊地面 92% 達<em>「靜坐／站立」</em>，西側 3F、4F 退台綠化也以靜坐／站立為主（圖中綠色），不用另外加擋風屏；風大的只有不開放的頂層屋頂（紅色）。</p>
     <div class="rule"></div>
     <div class="stats">${stat('92 / 8 / 0', '%', '地面風 Lawson：靜坐站立／漫步行走／不舒服')}${stat('0', '座', '需要的擋風屏', true)}</div>
-    <div class="figs one" style="margin-top:18px">${fig('wind-lawson-g3', 'Forma 風舒適度 Lawson（G3）：西側 3F、4F 退台以靜坐／站立為主，紅色為頂層屋頂')}</div>
+    <div class="figs one" style="margin-top:18px">${fig('wind-lawson-g3', 'Forma 風舒適度 Lawson（G3 屋面）：左側綠色為 3F、4F 退台，紅色為頂層屋頂')}</div>
     <p class="note">資料來源：Autodesk Forma 風舒適度分析（Lawson 準則）。</p>` },
 
   { k: '微氣候', cam: [-10, 50, 240, 0, 2, 0], sets: ['nomass'], bld: 0, heat: true, html: () => `
