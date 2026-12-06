@@ -1143,25 +1143,8 @@ const CH = [
     <div id="seasonBody">${SEASON.summer.body}</div>
     <p class="note">資料來源：Autodesk Forma 日照分析（2026-10-31）；三維陰影依太陽位置公式即時計算。</p>` },
 
-  { k: '風向', cam: [-35, 30, 240, 0, 4, 0], sets: ['nomass'], wind: true, bld: 0, html: () => `
-    ${eb(4, '風環境｜盛行風')}
-    <h2>東北風占 39%，<br>是最主要的風</h2>
-    <p class="lead">Forma 風環境分析顯示，基地全年以<em>東北風（NE 45°）</em>為主，常見風速約 4 m/s。設計時要讓建築擋住東北風，讓戶外空間在背風面。</p>
-    <div class="rule"></div>
-    <div class="figs one">${fig('wind', 'Forma 風環境｜流線（無量體）')}</div>
-    <p class="note">資料來源：Autodesk Forma 風環境分析。</p>` },
-
-  { k: '風舒適', cam: [212, 32, 190, 0, 6, 0], sets: ['green', 'flow'], wind: true, flow: true, html: () => `
-    ${eb(5, '風環境｜Lawson 舒適度')}
-    <h2>L 形擋風，<br>退台綠化在背風面</h2>
-    <p class="lead">G3 把 FRC 機器人場地放在東北角、做成兩層高的 L 形，擋住北側與東側的風：周邊地面 92% 達<em>「靜坐／站立」</em>，西側 3F、4F 退台綠化也以靜坐／站立為主（圖中綠色），不用另外加擋風屏；風大的只有不開放的頂層屋頂（紅色）。</p>
-    <div class="rule"></div>
-    <div class="stats">${stat('92 / 8 / 0', '%', '地面風 Lawson：靜坐站立／漫步行走／不舒服')}${stat('0', '座', '需要的擋風屏', true)}</div>
-    <div class="figs one" style="margin-top:18px">${fig('wind-lawson-g3', 'Forma 風舒適度 Lawson（G3 屋面）：左側綠色為 3F、4F 退台，紅色為頂層屋頂')}</div>
-    <p class="note">資料來源：Autodesk Forma 風舒適度分析（Lawson 準則）。</p>` },
-
   { k: '微氣候', cam: [-10, 50, 240, 0, 2, 0], sets: ['nomass'], bld: 0, heat: true, html: () => `
-    ${eb(6, '微氣候｜夏季熱壓力')}
+    ${eb(4, '微氣候｜夏季熱壓力')}
     <h2>夏天很熱，<br>遮蔭有用</h2>
     <p class="lead">七月正午整片基地都在高溫區，有樹蔭和建築陰影的地方明顯比較涼。所以戶外空間要<em>搭配植栽與遮蔭</em>，屋頂做綠化也能降低頂樓溫度。</p>
     <div class="rule"></div>
@@ -1169,7 +1152,7 @@ const CH = [
     <p class="note">資料來源：Autodesk Forma 微氣候分析。</p>` },
 
   { k: '太陽能', cam: [-30, 52, 160, 0, 10, 0], sets: ['pv'], pv: true, html: () => `
-    ${eb(7, '能源｜屋頂光電潛力')}
+    ${eb(5, '能源｜屋頂光電潛力')}
     ${SOLAR ? `<h2>${SOLAR.n} 片光電板，<br>一年約 ${fmt(SOLAR.kwh / 1e4, 1)} 萬度電</h2>
     <p class="lead">依 Forma 日照分析（頂層屋頂每 m² 每年日照約 1,400 kWh），把 590 W 光電板以 5° 朝南排在頂層屋頂與 3F、4F 光電遮陽棚上，避開設備、天窗與 FRC 挑空。共 <em>${fmt(SOLAR.kwp, 1)} kWp</em>，每 kWp 每年約 ${fmt(SOLAR.kwhPerKwp)} 度。</p>
     <div class="rule"></div>
@@ -1182,6 +1165,23 @@ const CH = [
     <div class="stats">${stat('1,275', 'm²', '頂層屋頂')}${stat('60', '%', '光電覆蓋')}${stat('13.0', '萬 kWh', '年發電量', true)}</div>
     <p class="note">資料來源：Autodesk Forma 太陽能分析。</p>`}
     <div class="figs one wide" style="margin-top:14px">${fig('solar', 'Forma 太陽能分析（G3 頂層屋頂，0–10° 平面）')}</div>` },
+
+  { k: '風向', cam: [-35, 30, 240, 0, 4, 0], sets: ['nomass'], wind: true, bld: 0, html: () => `
+    ${eb(6, '風環境｜盛行風')}
+    <h2>東北風占 39%，<br>是最主要的風</h2>
+    <p class="lead">Forma 風環境分析顯示，基地全年以<em>東北風（NE 45°）</em>為主，常見風速約 4 m/s。設計時要讓建築擋住東北風，讓戶外空間在背風面。</p>
+    <div class="rule"></div>
+    <div class="figs one">${fig('wind', 'Forma 風環境｜流線（無量體）')}</div>
+    <p class="note">資料來源：Autodesk Forma 風環境分析。</p>` },
+
+  { k: '風舒適', cam: [212, 32, 190, 0, 6, 0], sets: ['green', 'flow'], wind: true, flow: true, html: () => `
+    ${eb(7, '風環境｜Lawson 舒適度')}
+    <h2>L 形擋風，<br>退台綠化在背風面</h2>
+    <p class="lead">G3 把 FRC 機器人場地放在東北角、做成兩層高的 L 形，擋住北側與東側的風：周邊地面 92% 達<em>「靜坐／站立」</em>，西側 3F、4F 退台綠化也以靜坐／站立為主（圖中綠色），不用另外加擋風屏；風大的只有不開放的頂層屋頂（紅色）。</p>
+    <div class="rule"></div>
+    <div class="stats">${stat('92 / 8 / 0', '%', '地面風 Lawson：靜坐站立／漫步行走／不舒服')}${stat('0', '座', '需要的擋風屏', true)}</div>
+    <div class="figs one" style="margin-top:18px">${fig('wind-lawson-g3', 'Forma 風舒適度 Lawson（G3 屋面）：左側綠色為 3F、4F 退台，紅色為頂層屋頂')}</div>
+    <p class="note">資料來源：Autodesk Forma 風舒適度分析（Lawson 準則）。</p>` },
 
   { k: '量體比選', cam: [0, 24, 470, -GAP * 1.1, 8, 0], sets: ['cmp'], compare: true, html: () => `
     ${eb(8, '三量體比選｜2026-11-09 比選時的數字')}
