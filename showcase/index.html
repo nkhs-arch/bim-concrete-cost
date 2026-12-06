@@ -223,7 +223,7 @@ const [g3, D, PVD] = await Promise.all([
 const SOLAR = (() => {
   if (!PVD) return null;
   const n = (PVD.rf || []).length + (PVD.p3 || []).length + (PVD.p4 || []).length;
-  const kwp = n * 0.59, kwhPerKwp = 875, fit = 4.0459, costPerKwp = 65000, ef = 0.467;
+  const kwp = n * 0.59, kwhPerKwp = 1250, fit = 4.0459, costPerKwp = 38800, ef = 0.467;
   const kwh = kwp * kwhPerKwp, cost = kwp * costPerKwp, income = kwh * fit;
   return { n, kwp, kwh, cost, income, years: cost / income, co2: kwh * ef / 1000, fit, kwhPerKwp, costPerKwp, ef,
     byLevel: { RF: (PVD.rf || []).length * 0.59 * costPerKwp, '4F': (PVD.p4 || []).length * 0.59 * costPerKwp, '3F': (PVD.p3 || []).length * 0.59 * costPerKwp } };
@@ -1115,11 +1115,11 @@ const CH = [
   { k: '太陽能', cam: [-30, 52, 160, 0, 10, 0], sets: ['pv'], pv: true, html: () => `
     ${eb(7, '能源｜屋頂光電潛力')}
     ${SOLAR ? `<h2>${SOLAR.n} 片光電板，<br>一年約 ${fmt(SOLAR.kwh / 1e4, 1)} 萬度電</h2>
-    <p class="lead">依 Forma 日照分析（頂層屋頂每 m² 每年日照約 1,400 kWh），把 590 W 光電板以 5° 朝南排在頂層屋頂與 3F、4F 光電遮陽棚上，避開設備、天窗與 FRC 挑空。共 <em>${fmt(SOLAR.kwp, 1)} kWp</em>，北部每 kWp 每年約 ${SOLAR.kwhPerKwp} 度。</p>
+    <p class="lead">依 Forma 日照分析（頂層屋頂每 m² 每年日照約 1,400 kWh），把 590 W 光電板以 5° 朝南排在頂層屋頂與 3F、4F 光電遮陽棚上，避開設備、天窗與 FRC 挑空。共 <em>${fmt(SOLAR.kwp, 1)} kWp</em>，每 kWp 每年約 ${fmt(SOLAR.kwhPerKwp)} 度。</p>
     <div class="rule"></div>
     <div class="stats">${stat(fmt(SOLAR.kwp, 1), 'kWp', '裝置容量')}${stat(fmt(SOLAR.kwh / 1e4, 1), '萬 kWh', '年發電量', true)}${stat(fmt(SOLAR.co2, 1), 't', '每年減碳')}</div>
     <div class="stats">${stat(wan(SOLAR.cost), '萬', '建置費用')}${stat(fmt(SOLAR.income / 1e4, 1), '萬', '每年售電')}${stat(fmt(SOLAR.years, 0), '年', '回收（躉購 20 年）')}</div>
-    <p class="note">資料來源：Autodesk Forma 太陽能分析；經濟部能源署 115 年度屋頂型太陽光電躉購費率（50～100 瓩 ${SOLAR.fit} 元/度）、114 年度電力排碳係數 ${SOLAR.ef} kgCO₂e/度；太陽能專家（solarpower.tw）RC 屋頂鋼構型建置費約 ${fmt(SOLAR.costPerKwp)} 元/kWp、北部每 kWp 年發電 800～950 度。</p>`
+    <p class="note">資料來源：Autodesk Forma 太陽能分析；經濟部能源署 115 年度屋頂型太陽光電躉購費率（50～100 瓩 ${SOLAR.fit} 元/度），115 年度躉購費率審定會屋頂型 50～100 瓩期初設置成本 ${fmt(SOLAR.costPerKwp)} 元/kWp、年售電量 ${fmt(SOLAR.kwhPerKwp)} 度/kWp；114 年度電力排碳係數 ${SOLAR.ef} kgCO₂e/度。</p>`
     : `<h2>頂層屋頂<br>一年約 13 萬度電</h2>
     <p class="lead">G3 頂層屋頂 1,275 m²，平均每 m² 每年日照 1,400 kWh；下方兩層屋頂做綠化平台。頂層 60% 面積（765 m²）放光電效率 15% 的太陽能板，其餘留給設備與維修，<em>每年約 130,000 kWh</em>。</p>
     <div class="rule"></div>
@@ -1165,7 +1165,7 @@ const CH = [
     </div>
     <div class="legend"><span>單位 萬元</span></div>
     <div class="stats">${stat(wan(costTotal), '萬', '合計', true)}${stat(fmt(X.vol, 1), 'm³', '混凝土')}</div>
-    <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格、公共工程價格資料庫「普通模板」（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）${X.grM2 ? '；綠化單價：新北市政府環保局《參與式屋頂農場技術手冊》、PRO360 達人網報價彙整（www.pro360.com.tw）' : ''}${SOLAR ? '；太陽能建置費：太陽能專家（solarpower.tw）' : ''}。</p>` },
+    <p class="note">資料來源：行政院公共工程委員會「大宗資材之混凝土價格調查」、鋼筋價格、公共工程價格資料庫「普通模板」（pcic.pcc.gov.tw）；行政院主計總處營造工程物價指數（www.stat.gov.tw）；G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）${X.grM2 ? '；綠化單價：新北市政府環保局《參與式屋頂農場技術手冊》、PRO360 達人網報價彙整（www.pro360.com.tw）' : ''}${SOLAR ? '；太陽能期初設置成本：經濟部能源署 115 年度再生能源電能躉購費率審定會' : ''}。</p>` },
 
   { k: '單價走勢', cam: [170, 24, 184, 0, 8, 0], rot: true, sets: [], xray: true, html: () => `
     ${eb(11, '單價走勢｜混凝土・鋼筋・模板・紅磚')}
