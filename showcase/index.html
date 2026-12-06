@@ -1198,13 +1198,13 @@ const CH = [
   { k: '成本系統', cam: [30, 24, 192, 0, 9, 0], sets: [], explode: true, xray: true, html: () => `
     ${eb(9, 'BIM 成本自動估算｜5D')}
     <h2>設計告一段落，<br>成本馬上算好</h2>
-    <p class="lead">我們做了一個網站，把 Revit 明細表的體積乘上<em>政府每月公布的最新單價</em>，每週自動更新，不用再手動查價。</p>
+    <p class="lead">我們做了一個網站，把 Revit 明細表的體積乘上<em>政府公布的最新單價</em>，單價每月更新，成本自動重算。</p>
     <div class="rule"></div>
     <div class="flow">
       <div class="st"><span class="d">1</span><div><b>Revit／Forma 匯出數量</b><p>柱、梁、樓板、RC 牆、磚牆明細表（類別、樓層、類型、數量、體積、面積）</p></div></div>
       <div class="st"><span class="d">2</span><div><b>參數映射</b><p>自動辨認欄位與類型名稱，B1-450x750 → 45X75 對照鋼筋比</p></div></div>
       <div class="st hl"><span class="d">3</span><div><b>抓政府開放資料</b><p>工程會混凝土、鋼筋價格 × 主計總處營造物價指數；建研所 LEBR 碳排係數</p></div></div>
-      <div class="st"><span class="d">4</span><div><b>GitHub Actions 每週一自動計算</b><p>每週更新單價重算；成本依施工階段（基礎→RF）分開列出</p></div></div>
+      <div class="st"><span class="d">4</span><div><b>GitHub Actions 自動計算</b><p>單價每月更新、物價指數自動抓取後重算；成本依施工階段（基礎→RF）分開列出</p></div></div>
       <div class="st"><span class="d">5</span><div><b>網頁儀表板</b><p>成本、鋼筋、碳排、12 個月走勢、階段成本、樓層分區</p></div></div>
     </div>
     <p class="note">資料來源：G3 模型 ${SRC_QTY}（${PV ? PV.date : ''}）；成本網站 github.com/nkhs-arch/bim-concrete-cost。</p>` },
@@ -1227,7 +1227,7 @@ const CH = [
     <p class="lead">用目前模型的數量乘上過去 12 個月的單價，就能看出<em>何時發包比較划算</em>。${TREND ? `以 ${TREND.months[0]} 為 0%，到 ${TREND.months[TREND.months.length - 1]} ${TREND.all.filter(m => !m.dash).map(m => `${m.label}${m.last >= 0 ? '漲' : '跌'} ${Math.abs(m.last).toFixed(1)}%`).join('、')}，四項合計 ${wan(TREND.total[TREND.total.length - 1])} 萬元。` : ''}</p>
     <div class="rule"></div>
     ${sparkSVG()}
-    <p class="note">資料來源：行政院主計總處營造工程物價指數（www.stat.gov.tw），每週自動更新。</p>` },
+    <p class="note">資料來源：行政院主計總處營造工程物價指數（www.stat.gov.tw），每月更新。</p>` },
 
   { k: '碳排放', cam: [-120, 22, 176, 0, 8, 0], sets: ['green'], xray: true, html: () => `
     ${eb(12, '6D 永續｜蘊含碳')}
