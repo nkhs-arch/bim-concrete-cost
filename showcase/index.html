@@ -916,7 +916,21 @@ function resetW(i, first) {
 for (let i = 0; i < WN; i++) resetW(i, true);
 // 建築高度（依各層樓板外框）＋氣流前看：前方 28 m 內有建築就以約 1:3 的斜率提早抬升（弧形）
 const LV_ORDER = Object.keys(outlines).sort((a, b) => LV[a] - LV[b]);
-function topAt(x, y) { let h = 0; for (const lv of LV_ORDER) if (LV[lv] > h && inside(x, y, outlines[lv])) h = LV[lv]; return h ? Math.max(h, LV['2F']) : 0; }
+function topAtExact(x, y) { let h = 0; for (const lv of LV_ORDER) if (LV[lv] > h && inside(x, y, outlines[lv])) h = LV[lv]; return h ? Math.max(h, LV['2F']) : 0; }
+// 風場每格要查約 8,000 次建築高度：先在建築外框範圍內建 0.5 m 高度網格，之後查表（結果相同、省下大量 CPU）
+const TOP_G = (() => {
+  const xs = [], ys = []; for (const lv of LV_ORDER) for (const r of outlines[lv]) for (const [x, y] of r) { xs.push(x); ys.push(y); }
+  if (!xs.length) return null;
+  const st = 0.5, x0 = Math.min(...xs) - st, y0 = Math.min(...ys) - st, nx = Math.ceil((Math.max(...xs) - x0) / st) + 2, ny = Math.ceil((Math.max(...ys) - y0) / st) + 2;
+  return { st, x0, y0, nx, ny, h: null };
+})();
+function topAt(x, y) {
+  const G = TOP_G; if (!G) return 0;
+  const i = Math.round((x - G.x0) / G.st), j = Math.round((y - G.y0) / G.st);
+  if (i < 0 || j < 0 || i >= G.nx || j >= G.ny) return 0;
+  if (!G.h) { G.h = new Float32Array(G.nx * G.ny); for (let b = 0; b < G.ny; b++) for (let a = 0; a < G.nx; a++) G.h[b * G.nx + a] = topAtExact(G.x0 + a * G.st, G.y0 + b * G.st); }
+  return G.h[j * G.nx + i];
+}
 function flowWant(X, Z, base) {
   let want = base;
   for (let d = 0; d <= 28; d += 2) { const h = topAt(X + WD.x * d + OX, Z + WD.z * d + OY); if (h) want = Math.max(want, h + 3 - d * 0.33); }
@@ -951,6 +965,7 @@ for (const [off, base, main] of [[-20, 3, 0], [-8, 4, 1], [4, 3, 1], [16, 5, 0],
   label('背風面退台綠化<br><small>風速降低・靜坐等級</small>', -3, 30, LV['3F'] + 1, 'flow calm', ['flow']);
   const [ux, uy] = toData3(CEN.clone().addScaledVector(WD, -70)); label('東北風 NE 45°', ux, uy, 6, 'flow', ['flow']);
 }
+const _wt = new THREE.Vector3();
 function stepWind(dt) {
   const hasB = bld.visible && bldAlpha > 0.5;
   for (let i = 0; i < WN; i++) {
@@ -963,7 +978,7 @@ function stepWind(dt) {
     }
     w.vy = (p.y - y0) / Math.max(sp, 1e-3);
     if (p.dot(WD) > 115) resetW(i, false);
-    const t = WD.clone().multiplyScalar(4 + w.v * 4); t.y = (w.vy || 0) * t.length();
+    const t = _wt.copy(WD).multiplyScalar(4 + w.v * 4); t.y = (w.vy || 0) * t.length();
     // 線段＋箭頭（兩條斜邊）
     const hx = t.x * 0.22, hz = t.z * 0.22, sx = -t.z * 0.12, sz = t.x * 0.12;
     const hy = t.y * 0.22;
