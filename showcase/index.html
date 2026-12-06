@@ -215,10 +215,11 @@ const SITE_URL = 'https://nkhs-arch.github.io/bim-concrete-cost/';
 const SHOW_URL = 'https://nkhs-arch.github.io/bim-concrete-cost/showcase/';
 
 /* ---------- 資料 ---------- */
-const [g3, D, PVD] = await Promise.all([
+const [g3, D, PVD, M3] = await Promise.all([
   fetch('g3_data.json').then(r => r.json()),
   fetch('../data.json').then(r => r.json()).catch(() => null),
-  fetch('g3_pv.json').then(r => r.json()).catch(() => null)
+  fetch('g3_pv.json').then(r => r.json()).catch(() => null),
+  fetch('m3_mass.json').then(r => r.json()).catch(() => null)   // 使用者 Revit 量體模型 M3-A-0003（IFC 轉出）
 ]);
 // 太陽能光電：模型排板（g3_pv.json，590 W 模組）× 單價、發電量、躉購費率
 const SOLAR = (() => {
@@ -706,7 +707,7 @@ const massGrp = new THREE.Group(); bld.add(massGrp); massGrp.visible = false;
   const pip = (x, y, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
   const st = 0.5, d = 0.4, X0 = -2, Y0 = -3, NX = 124, NY = 72, offs = [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]];
   const pts = [], V3 = (x, y, z) => { const [X, Z] = P(x, y); pts.push(X, z, Z); };
-  for (let k = 0; k < LV_NAMES.length - 1; k++) {
+  if (!M3) for (let k = 0; k < LV_NAMES.length - 1; k++) {
     const z0 = LV[LV_NAMES[k]], z1 = LV[LV_NAMES[k + 1]];
     const rings = (g3.slabs[LV_NAMES[k + 1]] || []).map(x => {
       const r = x.poly[0], xs = r.map(q => q[0]), ys = r.map(q => q[1]);
@@ -743,6 +744,15 @@ const massGrp = new THREE.Group(); bld.add(massGrp); massGrp.visible = false;
   }
   const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   massGrp.add(new THREE.LineSegments(eg, M.edge));
+  // 有 Revit 量體（M3-A-0003）就直接用它的牆與樓板
+  if (M3) for (const [k, g] of Object.entries(M3)) {
+    const pos = new Float32Array(g.v.length);
+    for (let i = 0; i < g.v.length; i += 3) { const [X, Z] = P(g.v[i] / 100, g.v[i + 1] / 100); pos[i] = X; pos[i + 1] = g.v[i + 2] / 100; pos[i + 2] = Z; }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(g.i);
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, k === 'green' ? M.green : M.massG3); m.castShadow = m.receiveShadow = true; m.material.side = THREE.DoubleSide;
+    massGrp.add(m); massGrp.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), M.edge));
+  }
   // 細部模型的樓板：Revit 的板是梁與梁之間一塊一塊，直接畫會露出梁縫、看起來很碎。
   // 用同一套網格把每層板補成完整一片（板外擴 0.4 m 蓋住梁頂），只畫外框線；樓梯、天窗等大開口保留
   const grid = (slabs, R) => {
@@ -785,7 +795,7 @@ const massGrp = new THREE.Group(); bld.add(massGrp); massGrp.visible = false;
   }
   storeys.forEach(mergeGroup);
   // 退台綠化：量體上也標出綠色
-  for (const lv of LV_NAMES) for (const sl of g3.slabs[lv] || []) if (sl.t.includes('綠屋頂')) {
+  if (!M3) for (const lv of LV_NAMES) for (const sl of g3.slabs[lv] || []) if (sl.t.includes('綠屋頂')) {
     const r = sl.poly[0], xs = r.map(q => q[0]), ys = r.map(q => q[1]);
     flat(massGrp, Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), M.green, LV[lv] + 0.03);
   }
