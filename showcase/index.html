@@ -117,6 +117,7 @@ figcaption{font-size:11.5px;color:var(--muted);margin-top:5px}
 .qr div img,.qr div svg{width:100%;height:100%;display:block}
 .spark{width:100%;height:120px;display:block;overflow:visible}
 .seasons{display:flex;gap:6px;margin:14px 0 4px}.seasons button{font:inherit;font-size:14px;padding:6px 14px;border:1px solid var(--ink-2);background:transparent;color:var(--ink-2);cursor:pointer;border-radius:2px}.seasons button.on{background:var(--ink);color:var(--bg, #fff);border-color:var(--ink)}
+.sunbox{margin:10px 0 6px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.sunstats{display:flex;gap:28px}.sunstats b{display:block;font:400 30px/1.1 var(--mono);color:var(--ink)}.sunstats b i,.sunstats span i{font-style:normal}.sunstats span{font-size:12px;color:var(--muted)}.sunctl{display:flex;align-items:center;gap:10px;margin-top:10px}.sunctl button{width:34px;height:34px;border-radius:50%;border:1px solid var(--ink-2);background:transparent;color:var(--ink);cursor:pointer;font-size:12px}.sunctl input{flex:1;accent-color:#d9902b}.sunday{font:12px var(--mono);color:var(--ink-2);margin:8px 0 0}.lbl.hour{color:#c47d1e;font-weight:600}.lbl.faint{opacity:.6}.lbl.compass{font-weight:600;color:var(--ink)}
 .timechip{display:inline-block;font-family:var(--mono);font-size:13px;background:var(--accent-soft);color:var(--ink);padding:2px 8px;border-radius:2px;margin-left:6px}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);margin-top:10px}
 .legend i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
@@ -801,18 +802,65 @@ function sunDir(declDeg, hour) {
   const az = Math.atan2(Math.sin(Hh), Math.cos(Hh) * Math.sin(LAT) - Math.tan(d) * Math.cos(LAT)) + Math.PI; // 由北順時針
   const e = Math.sin(az) * Math.cos(alt), n = Math.cos(az) * Math.cos(alt);
   const v = EAST.clone().multiplyScalar(e).addScaledVector(NORTH, n); v.y = Math.sin(alt);
-  return { v, alt };
+  return { v, alt, az: az * 180 / Math.PI };
 }
 const sunPath = new THREE.Group(); scene.add(sunPath); sunPath.visible = false;
 const sunBall = new THREE.Mesh(new THREE.SphereGeometry(2.6, 20, 12), new THREE.MeshBasicMaterial({ color: 0xf0aa45 }));
 sunPath.add(sunBall);
-let pathLine = null;
-function buildSunPath(decl) {
-  if (pathLine) sunPath.remove(pathLine);
-  const pts = []; for (let h = 4; h <= 20; h += 0.1) { const s = sunDir(decl, h); if (s.alt > 0) pts.push(s.v.clone().multiplyScalar(120)); }
-  pathLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: 0xd9902b, dashSize: 3, gapSize: 2 }));
-  pathLine.computeLineDistances(); sunPath.add(pathLine);
+// 日照章：真實太陽軌跡（粗線＋整點刻度），另一個季節淡淡畫出來對照；地面畫方位圈
+const SUN_R = 85;
+let pathObjs = [];
+const sunTags = [];   // CSS2D 標籤要自己跟著 sunPath 顯示／隱藏
+function sunTag(text, pos, cls) {
+  const el = document.createElement('div'); el.className = 'lbl ' + cls; el.textContent = text;
+  const o = new CSS2DObject(el); o.position.copy(pos); sunPath.add(o); sunTags.push(o); return o;
 }
+function showSunPath(on) { sunPath.visible = on; for (const t of sunTags) t.visible = on; }
+const sunMat = new THREE.MeshBasicMaterial({ color: 0xe0962e });
+const sunMatFaint = new THREE.LineDashedMaterial({ color: 0xd9902b, dashSize: 2.5, gapSize: 2, transparent: true, opacity: 0.5 });
+{ // 方位圈（不隨季節變）
+  const ring = []; for (let i = 0; i <= 180; i++) { const a = i / 180 * Math.PI * 2; ring.push(EAST.clone().multiplyScalar(Math.cos(a) * SUN_R).addScaledVector(NORTH, Math.sin(a) * SUN_R).setY(0.4)); }
+  sunPath.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ring), new THREE.LineBasicMaterial({ color: 0x8a8a82, transparent: true, opacity: 0.6 })));
+  const tick = []; for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2, d = EAST.clone().multiplyScalar(Math.cos(a)).addScaledVector(NORTH, Math.sin(a)), r0 = k % 6 ? SUN_R - 2 : SUN_R - 5;
+    tick.push(d.clone().multiplyScalar(r0).setY(0.4), d.clone().multiplyScalar(SUN_R).setY(0.4)); }
+  sunPath.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(tick), new THREE.LineBasicMaterial({ color: 0x8a8a82, transparent: true, opacity: 0.6 })));
+  [['北', NORTH], ['東', EAST], ['南', NORTH.clone().negate()], ['西', EAST.clone().negate()]].forEach(([t, d]) => sunTag(t, d.clone().multiplyScalar(SUN_R + 7).setY(0.5), 'dim compass'));
+}
+showSunPath(false);
+function bindSunbox() {
+  const sb = document.getElementById('sunbox'); if (!sb || sunAnim === null) return;
+  const st = sunTimes(sunAnim), r = sb.querySelector('input'), b = sb.querySelector('button');
+  r.min = st.rise; r.max = st.set; r.step = 1 / 60; r.value = sunHour;
+  sb.querySelector('[data-v=day]').textContent = `${sunAnim > 0 ? '夏至' : '冬至'}：日出 ${hm(st.rise)}，日落 ${hm(st.set)}，日照約 ${(st.set - st.rise).toFixed(1)} 小時`;
+  const sync = () => { b.textContent = sunPlay ? '❚❚' : '▶'; b.setAttribute('aria-label', sunPlay ? '暫停' : '播放'); };
+  b.onclick = () => { sunPlay = !sunPlay; sync(); }; sync();
+  r.oninput = () => { sunPlay = false; sunHour = +r.value; sync(); };
+}
+function buildSunPath(decl) {
+  for (const o of pathObjs) { sunPath.remove(o); if (o.isCSS2DObject) { o.element.remove(); sunTags.splice(sunTags.indexOf(o), 1); } }
+  pathObjs = [];
+  for (const dc of [23.44, -23.44]) {
+    const pts = []; for (let h = 4; h <= 20; h += 0.05) { const q = sunDir(dc, h); if (q.alt > 0) pts.push(q.v.clone().multiplyScalar(SUN_R)); }
+    if (dc === decl) {
+      const curve = new THREE.CatmullRomCurve3(pts);
+      pathObjs.push(new THREE.Mesh(new THREE.TubeGeometry(curve, 240, 0.55, 8, false), sunMat));
+      for (let h = 5; h <= 19; h++) { const q = sunDir(dc, h); if (q.alt <= 0.02) continue;
+        const p = q.v.clone().multiplyScalar(SUN_R);
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(h % 2 ? 0.9 : 1.4, 12, 8), sunMat); dot.position.copy(p); pathObjs.push(dot);
+        if (h % 2 === 0) pathObjs.push(sunTag(String(h), p.clone().multiplyScalar(1.09), 'dim hour')); }
+    } else {
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), sunMatFaint); l.computeLineDistances(); pathObjs.push(l);
+      pathObjs.push(sunTag(dc > 0 ? '夏至' : '冬至', sunDir(dc, 12).v.clone().multiplyScalar(SUN_R + 5), 'dim hour faint'));
+    }
+  }
+  for (const o of pathObjs) if (!o.isCSS2DObject) sunPath.add(o);
+  showSunPath(true);
+}
+// 日出、日落（小時）
+function sunTimes(decl) { const d = decl * Math.PI / 180, H0 = Math.acos(-Math.tan(LAT) * Math.tan(d)) * 12 / Math.PI; return { rise: 12 - H0, set: 12 + H0 }; }
+const hm = h => { const t = Math.round(h * 60); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+const DIRS = ['北', '北北東', '東北', '東北東', '東', '東南東', '東南', '南南東', '南', '南南西', '西南', '西南西', '西', '西北西', '西北', '北北西'];
+let sunPlay = true;
 const DEFAULT_SUN = sunDir(10, 14.5).v;
 
 /* ---------- 風（東北風） ---------- */
@@ -954,14 +1002,14 @@ const volMax = Math.max(...['floors', 'columns', 'beams'].map(k => (els[k] || {}
 
 // 日照章：夏至／冬至切換
 const SEASON = {
-  summer: { decl: 23.44, cam: [5, 55, 380, 0, 4, 0], sets: [], body: `
+  summer: { decl: 23.44, cam: [5, 32, 430, 0, 22, 0], sets: [], body: `
     <h2>夏至：<br>全區日照 9 小時以上</h2>
-    <p class="lead">台灣夏天太陽幾乎在頭頂，兩側工廠的陰影短，基地<em>不缺日照，反而要防曬</em>。右邊是依台北緯度即時算的太陽軌跡與陰影<span class="timechip" id="clock">--:--</span></p>
+    <p class="lead">台灣夏天太陽幾乎在頭頂，兩側工廠的陰影短，基地<em>不缺日照，反而要防曬</em>。右邊是依台北緯度即時算的太陽軌跡與陰影。</p>
     <div class="rule"></div>
     <div class="figs">${fig('sun-summer', 'Forma 日照時數｜夏至（無量體）')}${fig('micro-july', 'Forma 微氣候｜七月正午氣溫')}</div>` },
-  winter: { decl: -23.44, cam: [-85, 55, 420, 0, 4, 0], sets: ['green'], body: `
+  winter: { decl: -23.44, cam: [5, 32, 430, 0, 22, 0], sets: ['green'], body: `
     <h2>冬至：<br>退台綠化還有 5～7 小時陽光</h2>
-    <p class="lead">冬天太陽低，南側第四工廠的影子拉長。G3 把<em>退台綠化放在西南角、朝南</em>，冬至 +10 m 的退台綠化仍有 5～7 小時日照，座位放西半部。<span class="timechip" id="clock">--:--</span></p>
+    <p class="lead">冬天太陽低，南側第四工廠的影子拉長。G3 把<em>退台綠化放在西南角、朝南</em>，冬至 +10 m 的退台綠化仍有 5～7 小時日照，座位放西半部。</p>
     <div class="rule"></div>
     <div class="figs one">${fig('sun-winter', 'Forma 日照時數｜冬至（無量體）')}</div>` },
 };
@@ -971,7 +1019,7 @@ function setSeason(key) {
   document.getElementById('seasonBody').innerHTML = z.body;
   panel.querySelectorAll('figure').forEach(f => f.onclick = () => openLB(f.dataset.src, f.dataset.cap));
   for (const l of labels) l.o.visible = z.sets.some(s => l.sets.has(s));
-  buildSunPath(z.decl); sunPath.visible = true; sunAnim = z.decl; sunHour = 6;
+  buildSunPath(z.decl); sunAnim = z.decl; sunHour = sunTimes(z.decl).rise; sunPlay = true; bindSunbox();
   const [az, el, dist, tx, ty, tz] = z.cam; flyTo(camPose(az, el, dist, tx, ty, tz));
 }
 const CH = [
@@ -1009,9 +1057,14 @@ const CH = [
     <p class="sub" style="margin-top:18px">全校現況建蔽約 25.75%、容積約 97.25%，容積不是限制。南北間距 3～6 m，依建築技術規則外牆需 30 分鐘防火時效＋防火門窗。</p>
     <p class="note">資料來源：《建築技術規則》建築設計施工編（全國法規資料庫 law.moj.gov.tw）；周邊建物 © OpenStreetMap 貢獻者（openstreetmap.org，ODbL）。</p>` },
 
-  { k: '日照', cam: [5, 55, 380, 0, 4, 0], sets: [], sunAnim: 23.44, season: true, dur: 20, html: () => `
+  { k: '日照', cam: [5, 32, 430, 0, 22, 0], sets: [], sunAnim: 23.44, season: true, dur: 20, html: () => `
     ${eb(3, '日照分析｜夏至 6/21・冬至 12/21')}
     <div class="seasons"><button data-season="summer" class="on">夏至 6/21</button><button data-season="winter">冬至 12/21</button></div>
+    <div class="sunbox" id="sunbox">
+      <div class="sunstats"><div><b data-v="t">--:--</b><span>時間</span></div><div><b><i data-v="alt">--</i>°</b><span>太陽高度角</span></div><div><b><i data-v="az">--</i>°</b><span>方位角｜<i data-v="dir">--</i></span></div></div>
+      <div class="sunctl"><button type="button">❚❚</button><input type="range" aria-label="拖曳調整時間"></div>
+      <p class="sunday" data-v="day"></p>
+    </div>
     <div id="seasonBody">${SEASON.summer.body}</div>
     <p class="note">資料來源：Autodesk Forma 日照分析（2026-10-31）；三維陰影依太陽位置公式即時計算。</p>` },
 
@@ -1193,8 +1246,8 @@ function go(i) {
   M.slab.color.set(c.slabHL ? (theme === 'dark' ? 0x8a6a3a : 0xf0c88a) : PAL[(theme === 'dark' || forceNight) ? 'dark' : 'light'].slab);
   M.garden.color.set(c.heat ? (theme === 'dark' ? 0x5a3a22 : 0xf1c79a) : PAL[(theme === 'dark' || forceNight) ? 'dark' : 'light'].garden);
   for (const l of labels) l.o.visible = c.sets.some(s => l.sets.has(s)) && !(l.sets.has('nomass') && c.bld !== 0 && !l.sets.has('site'));
-  if (c.sunAnim !== undefined) { buildSunPath(c.sunAnim); sunPath.visible = true; sunAnim = c.sunAnim; sunHour = 6; }
-  else { sunPath.visible = false; sunAnim = null; setSun(DEFAULT_SUN); }
+  if (c.sunAnim !== undefined) { buildSunPath(c.sunAnim); sunAnim = c.sunAnim; sunHour = sunTimes(c.sunAnim).rise; sunPlay = true; bindSunbox(); }
+  else { showSunPath(false); sunAnim = null; setSun(DEFAULT_SUN); }
   const [az, el, dist, tx, ty, tz] = c.cam; flyTo(camPose(az, el, dist, tx ?? 0, ty ?? 6, tz ?? 0));
   rotating = !!c.rot;
   // 互動元件
@@ -1293,11 +1346,21 @@ function loop(now) {
   pvGrp.position.y = explodeT * 4 * 5;
   // 太陽
   if (sunAnim !== null) {
-    sunHour += dt * 1.1; if (sunHour > 18.5) sunHour = 5.5;
+    const st = sunTimes(sunAnim);
+    if (sunPlay) { sunHour += dt * 1.1; if (sunHour > st.set) sunHour = st.rise; }
     const s = sunDir(sunAnim, sunHour);
-    if (s.alt > 0.02) { setSun(s.v); sunBall.position.copy(s.v).multiplyScalar(120); sunBall.visible = true; sun.intensity = PAL[theme === 'dark' ? 'dark' : 'light'].sun * Math.min(1, s.alt * 4) + 0.1; }
+    if (s.alt > 0.02) { setSun(s.v); sunBall.position.copy(s.v).multiplyScalar(SUN_R); sunBall.visible = true; sun.intensity = PAL[theme === 'dark' ? 'dark' : 'light'].sun * Math.min(1, s.alt * 4) + 0.1; }
     else sunBall.visible = false;
     const ck = document.getElementById('clock'); if (ck) { const h = Math.floor(sunHour), m = Math.floor((sunHour - h) * 60); ck.textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
+    const sb = document.getElementById('sunbox');
+    if (sb) {
+      const az = (s.az + 360) % 360;
+      sb.querySelector('[data-v=t]').textContent = hm(sunHour);
+      sb.querySelector('[data-v=alt]').textContent = Math.max(0, s.alt * 180 / Math.PI).toFixed(1);
+      sb.querySelector('[data-v=az]').textContent = Math.round(az);
+      sb.querySelector('[data-v=dir]').textContent = DIRS[Math.round(az / 22.5) % 16];
+      const r = sb.querySelector('input'); if (document.activeElement !== r) r.value = sunHour;
+    }
   }
   if (wind.visible) stepWind(dt);
   if (routeGrp.visible) stepWalkers(dt);
