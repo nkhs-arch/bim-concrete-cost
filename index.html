@@ -236,7 +236,7 @@
             </div>
 
             <!-- 目前模型版本 -->
-            <div class="bg-dark-card border border-dark-border rounded-xl p-4 flex flex-col justify-between">
+            <div id="model-card" class="bg-dark-card border border-dark-border rounded-xl p-4 flex flex-col justify-between">
                 <div class="flex justify-between items-start mb-2">
                     <span class="text-xs text-slate-400 font-medium tracking-wider">目前計算模型</span>
                     <span class="px-2 py-0.5 text-[10px] font-semibold bg-cyan-950 text-cyan-400 border border-cyan-800 rounded" id="active-version-badge">--</span>
@@ -257,8 +257,8 @@
                 </div>
             </div>
 
-            <!-- GitHub Actions -->
-            <div class="lg:col-span-2 bg-gradient-to-r from-dark-card via-dark-card to-slate-900 border border-dark-border rounded-xl p-4 flex flex-col justify-between">
+            <!-- GitHub Actions（只給組員看） -->
+            <div id="actions-card" class="lg:col-span-2 bg-gradient-to-r from-dark-card via-dark-card to-slate-900 border border-dark-border rounded-xl p-4 flex flex-col justify-between">
                 <div class="flex justify-between items-center mb-2">
                     <div class="flex items-center space-x-2">
                         <i class="fa-solid fa-bolt text-amber-400"></i>
@@ -544,7 +544,7 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div class="lg:col-span-2 bg-dark-card border border-dark-border rounded-xl p-5 flex flex-col justify-between">
+            <div id="detail-card" class="lg:col-span-2 bg-dark-card border border-dark-border rounded-xl p-5 flex flex-col justify-between">
                 <div>
                     <div class="flex items-center justify-between mb-4">
                         <h3 class="text-sm font-semibold text-white flex items-center">
@@ -575,7 +575,7 @@
                 </div>
             </div>
 
-            <div class="bg-dark-card border border-dark-border rounded-xl p-5 flex flex-col justify-between">
+            <div id="logs-card" class="bg-dark-card border border-dark-border rounded-xl p-5 flex flex-col justify-between">
                 <div>
                     <div class="flex items-center justify-between mb-3">
                         <h3 class="text-sm font-semibold text-white flex items-center">
@@ -1086,8 +1086,13 @@
                 '修正': 'bg-rose-950 text-rose-400 border-rose-800',
                 '資料': 'bg-amber-950 text-amber-400 border-amber-800'
             };
-            // 更新日誌只給組員（輸入過權杖）看
-            document.getElementById('changelog-section').classList.toggle('hidden', !hasSavedToken());
+            // 更新日誌、Actions 卡、執行日誌只給組員（輸入過權杖）看；訪客看不到時旁邊的卡片撐滿
+            const member = hasSavedToken();
+            document.getElementById('changelog-section').classList.toggle('hidden', !member);
+            document.getElementById('actions-card').classList.toggle('hidden', !member);
+            document.getElementById('logs-card').classList.toggle('hidden', !member);
+            document.getElementById('detail-card').classList.toggle('lg:col-span-3', !member);
+            document.getElementById('model-card').classList.toggle('lg:col-span-3', !member);
             document.getElementById('changelog-list').innerHTML = data.changelog.map(entry => `
                 <div class="flex flex-col sm:flex-row gap-1 sm:gap-4">
                     <div class="sm:w-28 shrink-0 text-xs font-mono text-slate-400 pt-0.5">${entry.date}</div>
