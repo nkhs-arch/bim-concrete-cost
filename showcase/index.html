@@ -420,6 +420,7 @@ const M = {
   road: new THREE.MeshLambertMaterial({ color: 0xd2d2cc }),
   ctx: new THREE.MeshLambertMaterial({ color: 0xf4f4f1 }),
   slab: new THREE.MeshLambertMaterial({ color: 0xf7f7f4 }),
+  steel: new THREE.MeshLambertMaterial({ color: 0x5f646b }),
   ext: new THREE.MeshLambertMaterial({ color: 0xf2f2ee, transparent: true, opacity: 1 }),
   int: new THREE.MeshLambertMaterial({ color: 0xe9e9e4, transparent: true, opacity: 1 }),
   win: new THREE.MeshLambertMaterial({ color: 0x9fb3bf, emissive: 0x000000 }),
@@ -672,8 +673,19 @@ for (const p of g3.parapets) {
 // 屋頂光電（頂層一半覆蓋）
 const pvGrp = new THREE.Group(); bld.add(pvGrp);
 if (PVD) {   // 模型排板：[x, y, 寬, 深]；頂層放在屋頂上，3F、4F 放在光電棚上
+  const PH = [21.6, 0.4, 30.1, 7.9], inPH = (x, y) => x >= PH[0] && x <= PH[2] && y >= PH[1] && y <= PH[3];   // 屋突（梯間＋機房）範圍，屋突頂 +21.2
   for (const [key, z] of [['rf', H + 0.45], ['p3', LV['3F'] + 2.85], ['p4', LV['4F'] + 2.85]])
-    for (const [x, y, w, d] of PVD[key] || []) boxAt(pvGrp, x, y, x + w, y + d, z, z + 0.05, M.pv, null);
+    for (const [x, y, w, d] of PVD[key] || []) { const zz = key === 'rf' && inPH(x + w / 2, y + d / 2) ? LV.RF + 3.0 + 0.35 : z; boxAt(pvGrp, x, y, x + w, y + d, zz, zz + 0.05, M.pv, null); }
+  // 3F、4F 光電遮陽棚的鋼柱與周邊鋼梁（柱 15 cm 方鋼，落在下方柱位）
+  for (const [key, lv] of [['p3', '3F'], ['p4', '4F']]) {
+    const a = PVD[key] || []; if (!a.length) continue;
+    const x0 = Math.min(...a.map(q => q[0])), y0 = Math.min(...a.map(q => q[1])), x1 = Math.max(...a.map(q => q[0] + q[2])), y1 = Math.max(...a.map(q => q[1] + q[3]));
+    const zb = LV[lv], zt = zb + 2.85, c = 0.075, ix = 0.15;
+    for (const [x, y] of [[x0 + ix, y0 + ix], [x1 - ix, y0 + ix], [x0 + ix, y1 - ix], [x1 - ix, y1 - ix], [x0 + ix, (y0 + y1) / 2], [x1 - ix, (y0 + y1) / 2]])
+      boxAt(pvGrp, x - c, y - c, x + c, y + c, zb, zt, M.steel, null);
+    for (const [ax, ay, bx, by] of [[x0, y0 + ix - c, x1, y0 + ix + c], [x0, y1 - ix - c, x1, y1 - ix + c], [x0 + ix - c, y0, x0 + ix + c, y1], [x1 - ix - c, y0, x1 - ix + c, y1]])
+      boxAt(pvGrp, ax, ay, bx, by, zt - 0.2, zt - 0.02, M.steel, null);
+  }
 } else for (const { s } of roofMeshes) {
   const xs = s.poly[0].map(p => p[0]), ys = s.poly[0].map(p => p[1]);
   const x0 = Math.min(...xs) + 2, x1 = Math.max(...xs) - 2, y0 = Math.min(...ys) + 2, y1 = Math.max(...ys) - 2;
@@ -745,6 +757,7 @@ const massGrp = new THREE.Group(); bld.add(massGrp); massGrp.visible = false;
   const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   massGrp.add(new THREE.LineSegments(eg, M.edge));
   // 有 Revit 量體（M3-A-0003）就直接用它的牆與樓板
+  if (M3) boxAt(massGrp, 21.6, 0.4, 30.1, 7.9, LV.RF, LV.RF + 3.0, M.massG3);   // 屋突（M3-A-0003 量體沒有，照 G3 模型補）
   if (M3) for (const [k, g] of Object.entries(M3)) {
     const pos = new Float32Array(g.v.length);
     for (let i = 0; i < g.v.length; i += 3) { const [X, Z] = P(g.v[i] / 100, g.v[i + 1] / 100); pos[i] = X; pos[i + 1] = g.v[i + 2] / 100; pos[i + 2] = Z; }
@@ -1227,7 +1240,7 @@ function setSeason(key) {
   const [az, el, dist, tx, ty, tz] = z.cam; flyTo(camPose(az, el, dist, tx, ty, tz));
 }
 const CH = [
-  { k: '封面', cam: [-38, 34, 560, 0, 0, 0], rot: true, cover: true, sets: ['route'], routes: true, html: () => `
+  { k: '封面', cam: [-38, 28, 135, 0, 6, 0], rot: true, cover: true, sets: ['route'], routes: true, html: () => `
     ${eb(0, '台北市南港區｜校內希望花園')}
     <h1>技能選手<br>訓練大樓</h1>
     <p class="lead">${TITLE_SUB}</p>
@@ -1405,7 +1418,7 @@ const CH = [
     <div class="legend"><span><i style="background:#2f7fc1"></i>雨水收集</span><span><i style="background:#1f9e89"></i>回收再利用</span></div>
     <p class="note">資料來源：G3 機電模型（自動建模，雨水與雨水回收系統）。</p>` }] : []),
 
-  { k: '掃碼看成本', cam: [-20, 40, 460, 0, 0, 0], rot: true, cover: true, sets: [], dur: 20, html: () => `
+  { k: '掃碼看成本', cam: [-20, 30, 140, 0, 6, 0], rot: true, cover: true, sets: [], dur: 20, html: () => `
     ${eb(g3.M ? 15 : 14, '掃碼看成本')}
     <h2>掃 QR code，<br>自己操作成本網站</h2>
     <p class="lead">用自己的手機或平板掃 QR code，就能看 G3 的<em>即時成本</em>：混凝土、鋼筋、模板、磚、綠化、太陽能與碳排，可依樓層或構件分區、切換階段成本。</p>
