@@ -408,12 +408,12 @@
                     <tfoot id="zone-foot" class="border-t-2 border-dark-border font-semibold"></tfoot>
                 </table>
             </div>
-            <p id="zone-note" class="text-[11px] text-slate-500 mt-3"></p>
+            <details class="mt-3"><summary class="text-[11px] text-slate-400 cursor-pointer select-none">計算方式與資料來源（點開看）</summary><p id="zone-note" class="text-[11px] text-slate-500 mt-2"></p></details>
         </div>
 
         <!-- 近 12 個月成本走勢 -->
         <div class="bg-dark-card border border-dark-border rounded-xl p-5">
-            <div class="flex items-center justify-between mb-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <div>
                     <h3 class="text-sm font-semibold text-white flex items-center">
                         <i class="fa-solid fa-chart-line mr-2 text-amber-400"></i>近 12 個月材料成本走勢（目前模型 × 每月單價）
@@ -845,7 +845,7 @@
             const isLatest = i === data.versions.length - 1;
             const rebar = isLatest ? data.rebar : null;
             const extra = isLatest && zoneExtra ? zoneExtra : {};
-            const parts = [['混凝土', v.cost_at_current_price]];
+            const parts = [['混凝土', extra.concrete ?? v.cost_at_current_price]];
             const rebarCost = extra.rebarCost ?? rebar?.cost;
             if (rebar && rebarCost) parts.push(['鋼筋', rebarCost]);
             if (extra.formwork) parts.push(['模板', extra.formwork]);
@@ -2599,19 +2599,19 @@
             const cols = [
                 { h: '分區', cls: 'text-white font-medium', v: r => esc(r.label) },
                 { h: '體積 m³', right: true, cls: 'text-cyan-400', v: r => r.volume.toLocaleString('en-US', { maximumFractionDigits: 2 }) },
-                outputs.concrete && { h: '混凝土', right: true, v: r => nt(r.concrete) },
+                outputs.concrete && { h: '混凝土 元', right: true, v: r => num(r.concrete) },
                 showRebar && { h: '鋼筋 t', right: true, cls: 'text-orange-400', v: r => r.rebarT.toFixed(1) },
-                showRebar && { h: '鋼筋', right: true, v: r => nt(r.rebarCost) },
+                showRebar && { h: '鋼筋 元', right: true, v: r => num(r.rebarCost) },
                 showFw && { h: '模板 m²', right: true, cls: 'text-sky-400', v: r => num(r.fwM2) },
-                showFw && { h: '模板', right: true, v: r => nt(r.fwCost) },
+                showFw && { h: '模板 元', right: true, v: r => num(r.fwCost) },
                 showBrick && { h: '磚牆 m²', right: true, cls: 'text-rose-400', v: r => num(r.brickM2, 1) },
                 showBrick && { h: '紅磚 塊', right: true, cls: 'text-rose-400', v: r => num(r.brickPcs) },
-                showBrick && { h: '磚牆', right: true, v: r => nt(r.brickCost) },
+                showBrick && { h: '磚牆 元', right: true, v: r => num(r.brickCost) },
                 showGreen && { h: '綠化 m²', right: true, cls: 'text-lime-400', v: r => num(r.greenM2, 1) },
-                showGreen && { h: '綠化', right: true, v: r => nt(r.greenCost) },
-                showSolar && { h: '光電板 片', right: true, cls: 'text-yellow-300', v: r => num(r.pvN) },
-                showSolar && { h: '太陽能', right: true, v: r => nt(r.pvCost) },
-                (outputs.concrete || showRebar || showFw || showBrick || showGreen || showSolar) && { h: '小計', right: true, cls: 'text-amber-300 font-semibold', v: r => nt(subtotal(r)) },
+                showGreen && { h: '綠化 元', right: true, v: r => num(r.greenCost) },
+                showSolar && { h: '光電板', right: true, cls: 'text-yellow-300', v: r => num(r.pvN) },
+                showSolar && { h: '太陽能 元', right: true, v: r => num(r.pvCost) },
+                (outputs.concrete || showRebar || showFw || showBrick || showGreen || showSolar) && { h: '小計 元', right: true, cls: 'text-amber-300 font-semibold', v: r => num(subtotal(r)) },
                 // 碳排：勾「碳排放」就把四種材料分開列，最後加總（不受上面成本勾選影響）
                 ...(outputs.carbon ? [
                     { h: '混凝土 tCO₂e', right: true, cls: 'text-emerald-400', v: r => r.concreteC.toFixed(1) },
@@ -2622,13 +2622,13 @@
                     { h: '碳排合計', right: true, cls: 'text-emerald-300 font-semibold', v: r => (r.concreteC + (hasRebar ? r.rebarC : 0) + (zoneRates ? r.fwC : 0) + (hasBrick ? r.brickC : 0)).toFixed(1) },
                 ] : []),
             ].filter(Boolean);
-            const td = (c, x) => `<td class="p-2.5 ${c.right ? 'text-right font-mono' : ''} ${c.cls || ''}">${c.v(x)}</td>`;
-            document.getElementById('zone-head').innerHTML = `<tr>${cols.map(c => `<th class="p-2.5 ${c.right ? 'text-right' : ''}">${c.h}</th>`).join('')}</tr>`;
+            const td = (c, x) => `<td class="p-2.5 whitespace-nowrap ${c.right ? 'text-right font-mono' : ''} ${c.cls || ''}">${c.v(x)}</td>`;
+            document.getElementById('zone-head').innerHTML = `<tr>${cols.map(c => `<th class="p-2.5 whitespace-nowrap ${c.right ? 'text-right' : ''}">${c.h}</th>`).join('')}</tr>`;
             document.getElementById('zone-body').innerHTML = rows.map(r => `<tr class="hover:bg-dark-hover transition">${cols.map(c => td(c, r)).join('')}</tr>`).join('');
             const SUM_KEYS = ['volume', 'concrete', 'rebarT', 'rebarCost', 'carbon', 'concreteC', 'rebarC', 'fwC', 'brickC', 'fwM2', 'fwCost', 'brickM2', 'brickPcs', 'brickCost', 'greenM2', 'greenCost', 'pvN', 'pvKwp', 'pvKwh', 'pvCost', 'pvIncome', 'pvCo2'];
             const total = rows.reduce((t, r) => { for (const k of SUM_KEYS) t[k] += r[k]; return t; },
                 { label: '合計', ...Object.fromEntries(SUM_KEYS.map(k => [k, 0])) });
-            zoneExtra = { formwork: showFw ? total.fwCost : 0, brick: showBrick ? total.brickCost : 0, greening: showGreen ? total.greenCost : 0, rebarCost: showRebar ? total.rebarCost : 0, solar: showSolar ? total.pvCost : 0,
+            zoneExtra = { concrete: outputs.concrete ? total.concrete : undefined, formwork: showFw ? total.fwCost : 0, brick: showBrick ? total.brickCost : 0, greening: showGreen ? total.greenCost : 0, rebarCost: showRebar ? total.rebarCost : 0, solar: showSolar ? total.pvCost : 0,
                 fwM2: total.fwM2, fwC: zoneRates ? total.fwC : 0, brickPcs: total.brickPcs, brickM2: total.brickM2, brickC: zoneRates ? total.brickC : 0 };
             renderCostKpi();
             renderPriceTrend();
