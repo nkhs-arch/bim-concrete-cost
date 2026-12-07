@@ -249,10 +249,10 @@
                         <span id="active-author">--</span>
                     </div>
                 </div>
-                <div class="mt-3 pt-2 border-t border-dark-border/60 flex items-center justify-between">
-                    <span class="text-xs text-slate-400">體積來源:</span>
-                    <span class="text-xs font-mono text-emerald-400 flex items-center">
-                        <i class="fa-solid fa-file-excel text-[10px] mr-1"></i><span id="active-source">Forma Takeoff 匯出</span>
+                <div class="mt-3 pt-2 border-t border-dark-border/60 flex items-start justify-between gap-3">
+                    <span class="text-xs text-slate-400 whitespace-nowrap">體積來源:</span>
+                    <span class="text-xs font-mono text-emerald-400 flex items-start text-right break-all">
+                        <i class="fa-solid fa-file-excel text-[10px] mr-1 mt-0.5"></i><span id="active-source">Forma Takeoff 匯出</span>
                     </span>
                 </div>
             </div>
@@ -883,10 +883,12 @@
             badge.style.cursor = canRename ? 'pointer' : '';
             badge.onclick = canRename ? () => renameVersion(i) : null;
             const src = sourceOf(v.model_name);
-            document.getElementById('active-source').innerText = src;
+            // 卡片大字顯示專案名稱；「體積來源」列出明細表／Takeoff 檔名
+            document.getElementById('active-source').innerText = v.model_name ? `${src}：${v.model_name}` : src;
+            document.getElementById('active-source').title = v.model_name || '';
             document.getElementById('table-source').innerText = src;
             document.getElementById('pie-source').innerText = src.replace(' 匯出', '');
-            document.getElementById('active-filename').innerText = v.model_name;
+            document.getElementById('active-filename').innerText = (currentProject || BUILTIN).name;
             document.getElementById('active-date').innerText = v.detected_at;
             document.getElementById('active-author').innerText = v.author || '';
             document.getElementById('active-author-dot').style.display = v.author ? '' : 'none';
@@ -2432,8 +2434,8 @@
                 const key = classify(l.category);
                 if (!key) continue;
                 let level0 = String(l.level || '').trim() || '未分區';
-                // 階段成本：1F 的梁是地梁（筏基的一部分），歸到基礎階段
-                if (group === 'stage' && key === 'beams' && GROUND_BEAM_LEVEL.test(level0)) level0 = '基礎';
+                // 1F 的梁是地梁（筏基的一部分），階段圖與依樓層分區表都歸到「基礎」，兩邊數字才一致
+                if ((group === 'stage' || group === 'level' || group === 'level-category') && key === 'beams' && GROUND_BEAM_LEVEL.test(level0)) level0 = '基礎';
                 const groupOf = () => {
                     const label = group === 'all' ? '整棟' : group === 'level' || group === 'stage' ? level0
                         : group === 'category' ? KEY_LABEL[key] : `${level0}｜${KEY_LABEL[key]}`;
@@ -2642,6 +2644,7 @@
                 { concrete: outputs.concrete, rebar: showRebar, formwork: showFw, brick: showBrick, greening: showGreen, solar: showSolar }, latest.version);
             const notes = [];
             if (!zoneRates && (outputs.formwork || outputs.brick)) notes.push('讀不到 data/rates.json，模板與磚無法計算。');
+            if (group.startsWith('level') && zoneLines.some(l => classify(l.category) === 'beams' && GROUND_BEAM_LEVEL.test(String(l.level || '').trim()))) notes.push('「基礎」含 1F 地梁（筏基的一部分），與上方階段成本圖相同。');
             if (group.startsWith('level') && rows.some(r => r.label.startsWith('未分區'))) notes.push('「未分區」是檔案裡沒有樓層／位置資料的構件；Takeoff 匯出時可在計量套件加上「位置」或「樓層」。');
             if (showRebar && missingRatio) notes.push('有類型對不到鋼筋比，該部分鋼筋以 0 計（可按「調整欄位對照」補上）。');
             if (outputs.rebar && !hasRebar) notes.push('這個檔案沒有類型欄，算不了鋼筋。');
