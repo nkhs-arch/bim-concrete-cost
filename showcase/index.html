@@ -182,6 +182,7 @@ nav button .pg{position:absolute;left:0;top:-1px;height:2px;background:var(--acc
   <div class="brand"><b>臺北市立南港高級工業職業學校</b><span>BIM 實作：建模、整合與資訊應用成果展</span></div>
   <div class="ctrls">
     <button id="bAuto" aria-pressed="false">自動播放</button>
+    <button id="bHold" aria-pressed="false" title="暫停自動換章與鏡頭旋轉（快捷鍵 P）">❚❚ 暫停</button>
     <button id="bSound" class="opt" aria-pressed="false">音效 關</button>
     <button id="bTheme">明暗</button>
     <button id="bFull" class="opt">全螢幕</button>
@@ -1497,14 +1498,21 @@ for (const o of [lb, dash]) { o.querySelector('.x').onclick = () => o.classList.
 
 /* ---------- 自動播放、閒置、音效 ---------- */
 const bAuto = document.getElementById('bAuto'), bSound = document.getElementById('bSound');
-let auto = false, timer = null, tStart = 0, idleT = null, soundOn = false, actx = null, rotating = false;
+let auto = false, timer = null, tStart = 0, idleT = null, soundOn = false, actx = null, rotating = false, held = false;
+const bHold = document.getElementById('bHold');
 const IDLE_MS = 60000;
 function durOf(i) { return (CH[i].dur || 12) * 1000; }
 function startTimer() { clearTimeout(timer); tStart = performance.now(); if (auto) timer = setTimeout(() => go(cur + 1), durOf(cur)); }
-function setAuto(on) { auto = on; bAuto.setAttribute('aria-pressed', on); bAuto.textContent = on ? '自動播放 中' : '自動播放'; startTimer(); }
+function setAuto(on) { if (on && held) return; auto = on; bAuto.setAttribute('aria-pressed', on); bAuto.textContent = on ? '自動播放 中' : '自動播放'; startTimer(); }
 function pauseAuto() { if (auto) setAuto(false); }
-bAuto.onclick = () => { setAuto(!auto); };
-function poke() { clearTimeout(idleT); idleT = setTimeout(() => { if (!auto && !lb.classList.contains('on') && !dash.classList.contains('on')) { go(0); setAuto(true); } }, IDLE_MS); if (auto) startTimer(); }
+bAuto.onclick = () => { if (held) setHold(false); else setAuto(!auto); };
+// 講解用：暫停後不自動換章、不自動旋轉、閒置也不會重新開始播放；手動換章照常
+function setHold(on) {
+  held = on; bHold.setAttribute('aria-pressed', on); bHold.textContent = on ? '▶ 繼續' : '❚❚ 暫停';
+  if (on) { setAuto(false); clearTimeout(idleT); } else { rotating = !!(CH[cur] && CH[cur].rot); setAuto(true); poke(); }
+}
+bHold.onclick = () => setHold(!held);
+function poke() { clearTimeout(idleT); if (held) return; idleT = setTimeout(() => { if (!auto && !lb.classList.contains('on') && !dash.classList.contains('on')) { go(0); setAuto(true); } }, IDLE_MS); if (auto) startTimer(); }
 ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(e => addEventListener(e, poke, { passive: true }));
 bSound.onclick = () => { soundOn = !soundOn; bSound.setAttribute('aria-pressed', soundOn); bSound.textContent = soundOn ? '音效 開' : '音效 關'; if (soundOn) { actx = actx || new AudioContext(); blip(); } };
 function blip() {
@@ -1528,6 +1536,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
   else if (e.key === 'Home') go(0);
   else if (e.key === 'f' || e.key === 'F') toggleFull();
+  else if (e.key === 'p' || e.key === 'P') setHold(!held);
 });
 // 在文字區左右滑動換章（觸控）
 let sx = null, sy = null;
@@ -1559,7 +1568,7 @@ function loop(now) {
     const az = a.az + dAz * e, el = a.el + (b.el - a.el) * e, r = a.r * Math.pow(b.r / a.r, e);
     camera.position.set(controls.target.x + r * Math.sin(az) * Math.cos(el), controls.target.y + r * Math.sin(el), controls.target.z + r * Math.cos(az) * Math.cos(el));
     if (k >= 1) camAnim = null;
-  } else if (rotating) {
+  } else if (rotating && !held) {
     const t = controls.target, off = camera.position.clone().sub(t); off.applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.05); camera.position.copy(t).add(off);
   }
   controls.update();
