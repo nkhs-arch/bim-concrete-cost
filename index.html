@@ -381,6 +381,7 @@
                     <div class="flex flex-wrap items-center gap-x-4 gap-y-1" id="trend-legend"></div>
                     <span class="font-mono text-[11px] text-slate-400" id="trend-hint"></span>
                 </div>
+                <p id="trend-rule" class="hidden mt-2 text-[11px] leading-relaxed text-slate-500"></p>
             </div>
         </div>
 
@@ -397,6 +398,7 @@
                         <option value="level">依樓層</option>
                         <option value="category">依構件類別</option>
                         <option value="level-category">依樓層＋構件</option>
+                        <option value="stage">依施工階段（同上方圖）</option>
                     </select>
                 </label>
             </div>
@@ -1192,7 +1194,9 @@
         };
         const classify = text => {
             text = String(text || '').toLowerCase();
-            return Object.keys(CATEGORY_KEYWORDS).find(k => CATEGORY_KEYWORDS[k].some(w => text.includes(w))) || null;
+            return Object.keys(CATEGORY_KEYWORDS).find(k => CATEGORY_KEYWORDS[k].some(w => text.includes(w)))
+                || (/基礎|筏基|基腳|foundation|footing/.test(text) ? 'floors' : null);   // Revit「結構基礎」等：當板計算
+
         };
         const parseGrade = text => (String(text || '').match(/(\d{3})\s*kgf/) || [])[1] || null;
         const normalizeType = text => String(text || '').replace(/\s+/g, '').toUpperCase().replace(/×/g, 'X').replace(/CM$/, 'cm');
@@ -2336,7 +2340,9 @@
         }
 
         const FOUNDATION_LEVEL = /筏基|基礎|基腳|foundation|footing/i;
-        const GROUND_BEAM_LEVEL = /^(1F|1FL|FL1|1樓|GL)$/i;
+        // 基礎構件：看類別、類型、樓層名稱任一個是筏基／基礎／地梁（不看 1F 這種樓層名，有地下室也對）
+        const FOUNDATION_PART = /筏基|基礎|基腳|地梁|地樑|foundation|footing|grade\s*beam|raft/i;
+        const isFoundation = l => FOUNDATION_PART.test(`${l.category || ''} ${l.type || ''} ${l.level || ''}`);
         // 模板面積（m²）：梁、柱用類型尺寸推算，板、牆有面積欄就直接用；都沒有時用經驗值（est）
         function formworkOf(key, l, fw) {
             const v = toNumber(l.volume), area = toNumber(l.area), len = toNumber(l.length);
@@ -2355,7 +2361,7 @@
             }
             if (key === 'floors') {
                 // 筏基、基礎版直接打在土上，底面不用模板，只算四周側模（每塊當正方形：4 × √面積 × 厚度）
-                if (FOUNDATION_LEVEL.test(l.level || '')) {
+                if (isFoundation(l)) {
                     const n = Math.max(toNumber(l.count), 1), a = area || (d ? v / d[0] : 0);
                     if (a) return { m2: 4 * Math.sqrt(a / n) * n * (v / a), est: !area };
                 }
@@ -2424,8 +2430,29 @@
             return n(a) - n(b) || String(a).localeCompare(String(b));
         };
 
+        // 施工階段：一層 = 該層的柱、牆 ＋ 上一層的梁板（同一次灌漿）。
+        // 所以「樓層 N 的梁、板」歸到 N 的下一層；最低一層的梁板（地梁＋1F 板，或有地下室時的 B 層）歸到「基礎」。
+        // 磚、綠化、太陽能是結構完成後才做，留在原本樓層。
+        function stageMapper(lines) {
+            const levels = [...new Set(lines.filter(l => classify(l.category) && !isFoundation(l))
+                .map(l => String(l.level || '').trim()).filter(x => x && !FOUNDATION_LEVEL.test(x)))].sort(levelSort);
+            const above = {};   // 每個階段額外包含哪幾層的梁板（圖上第二行標籤用）
+            const of = (key, l) => {
+                const lv = String(l.level || '').trim() || '未分區';
+                if (isFoundation(l) || FOUNDATION_LEVEL.test(lv)) return '基礎';
+                if (key !== 'beams' && key !== 'floors') return lv;
+                const i = levels.indexOf(lv);
+                if (i < 0) return lv;
+                const st = i === 0 ? '基礎' : levels[i - 1];
+                (above[st] ??= new Set()).add(lv);
+                return st;
+            };
+            return { of, above };
+        }
+
         function computeZones(lines, calc, group) {
             const rb = data.rebar_official || data.rebar;
+            const stages = group === 'stage' ? stageMapper(lines) : null;
             const cf = data.carbon_factors || {};
             const groups = {};
             const ord = k => (k === 'bricks' ? 9 : k === 'greening' ? 10 : k === 'solar' ? 11 : ORDER.indexOf(k));
@@ -2433,9 +2460,7 @@
             for (const l of lines) {
                 const key = classify(l.category);
                 if (!key) continue;
-                let level0 = String(l.level || '').trim() || '未分區';
-                // 1F 的梁是地梁（筏基的一部分），階段圖與依樓層分區表都歸到「基礎」，兩邊數字才一致
-                if ((group === 'stage' || group === 'level' || group === 'level-category') && key === 'beams' && GROUND_BEAM_LEVEL.test(level0)) level0 = '基礎';
+                const level0 = stages ? stages.of(key, l) : String(l.level || '').trim() || '未分區';
                 const groupOf = () => {
                     const label = group === 'all' ? '整棟' : group === 'level' || group === 'stage' ? level0
                         : group === 'category' ? KEY_LABEL[key] : `${level0}｜${KEY_LABEL[key]}`;
@@ -2487,6 +2512,7 @@
                 if (group === 'level-category') return levelSort(a.sortKey[0], b.sortKey[0]) || a.sortKey[1] - b.sortKey[1];
                 return levelSort(a.sortKey, b.sortKey);
             });
+            if (stages) for (const r of rows) r.above = [...(stages.above[r.label] || [])].sort(levelSort);
             return { rows, missingRatio, fwEst, brickHalf, hasRebar: !!rb && lines.some(l => l.type), hasBrick: rows.some(r => r.brickM2 > 0), hasGreen: rows.some(r => r.greenM2 > 0), hasSolar: rows.some(r => r.pvN > 0) };
         }
 
@@ -2520,10 +2546,15 @@
                 set('trend-axis-left', '體積 (m³)'); set('trend-axis-right', '混凝土金額 (萬元)');
                 set('trend-legend', sw('#06b6d4', '混凝土體積 (m³)') + sw('#f59e0b', '混凝土造價 (NT$)'));
                 set('trend-hint', '<i class="fa-solid fa-circle-info mr-1"></i>點版本按鈕切換明細');
+                document.getElementById('trend-rule').classList.add('hidden');
                 return;
             }
             document.getElementById('trend-icon').className = 'fa-solid fa-stairs mr-2 text-emerald-400';
-            set('trend-title', '階段成本（依施工順序：基礎（含 1F 地梁）→ 各樓層 → 屋頂）');
+            set('trend-title', '階段成本（依施工順序：基礎 → 各樓層 → 屋頂）');
+            const rule = document.getElementById('trend-rule');
+            rule.classList.remove('hidden');
+            rule.innerHTML = '<i class="fa-solid fa-helmet-safety mr-1"></i>分階段方式照工地灌漿：每一層 = 該層的柱、牆 ＋ 上一層的梁與樓板（同一次灌漿），例如「1F」含 2F 梁板、最高樓層含屋頂板。'
+                + '「基礎」= 筏基／基礎構件（依類別、類型名稱判斷）＋ 最低一層的梁板（無地下室時是地梁與 1F 板；有地下室時是 B 層地梁與板）。磚、綠化、太陽能在結構完成後施作，留在原樓層。';
             set('trend-desc', `${stageInfo?.version ? `目前模型 ${stageInfo.version} ` : ''}每一階段的成本與累計；項目依下方「計算成果與分區」的勾選`);
             set('trend-axis-left', '各階段成本 (萬元)'); set('trend-axis-right', '累計成本 (萬元)');
             set('trend-legend', (stageInfo?.parts || []).map(p => sw(p.color, p.label)).join('') + (stageInfo?.parts?.length ? sw('#f59e0b', '累計') : ''));
@@ -2549,7 +2580,8 @@
             stageChart = new Chart(document.getElementById('stageChart'), {
                 type: 'bar',
                 data: {
-                    labels: rows.map(r => r.label),
+                    // 第二行標出這個階段一起灌的上一層梁板，例如「1F / 含 2F 梁板」
+                    labels: rows.map(r => r.above?.length ? [r.label, `含 ${r.above.join('、')} 梁板`] : r.label),
                     datasets: [
                         ...parts.map(p => ({ label: p.label, data: rows.map(r => r[p.field]), backgroundColor: p.color, stack: 's', yAxisID: 'y', order: 1 })),
                         // order 較小的畫在上層，折線才不會被長條蓋住
@@ -2559,7 +2591,7 @@
                 options: {
                     responsive: true, maintainAspectRatio: false,
                     scales: {
-                        x: { stacked: true, grid: { color: '#1f2937' } },
+                        x: { stacked: true, grid: { color: '#1f2937' }, ticks: { font: { size: 11 } } },
                         y: { stacked: true, position: 'left', grid: { color: '#1f2937' }, ticks: { color: '#06b6d4', callback: v => (v / 10000).toLocaleString() } },
                         y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: { color: '#f59e0b', callback: v => (v / 10000).toLocaleString() } }
                     },
@@ -2601,7 +2633,7 @@
             const num = (n, d = 0) => n.toLocaleString('en-US', { maximumFractionDigits: d });
             const subtotal = r => (outputs.concrete ? r.concrete : 0) + (showRebar ? r.rebarCost : 0) + (showFw ? r.fwCost : 0) + (showBrick ? r.brickCost : 0) + (showGreen ? r.greenCost : 0) + (showSolar ? r.pvCost : 0);
             const cols = [
-                { h: '分區', cls: 'text-white font-medium', v: r => esc(r.label) },
+                { h: '分區', cls: 'text-white font-medium', v: r => esc(r.label) + (r.above?.length ? `<span class="ml-1 text-[11px] text-slate-500">含 ${esc(r.above.join('、'))} 梁板</span>` : '') },
                 { h: '體積 m³', right: true, cls: 'text-cyan-400', v: r => r.volume.toLocaleString('en-US', { maximumFractionDigits: 2 }) },
                 outputs.concrete && { h: '混凝土 元', right: true, v: r => num(r.concrete) },
                 showRebar && { h: '鋼筋 t', right: true, cls: 'text-orange-400', v: r => r.rebarT.toFixed(1) },
@@ -2644,8 +2676,9 @@
                 { concrete: outputs.concrete, rebar: showRebar, formwork: showFw, brick: showBrick, greening: showGreen, solar: showSolar }, latest.version);
             const notes = [];
             if (!zoneRates && (outputs.formwork || outputs.brick)) notes.push('讀不到 data/rates.json，模板與磚無法計算。');
-            if (group.startsWith('level') && zoneLines.some(l => classify(l.category) === 'beams' && GROUND_BEAM_LEVEL.test(String(l.level || '').trim()))) notes.push('「基礎」含 1F 地梁（筏基的一部分），與上方階段成本圖相同。');
-            if (group.startsWith('level') && rows.some(r => r.label.startsWith('未分區'))) notes.push('「未分區」是檔案裡沒有樓層／位置資料的構件；Takeoff 匯出時可在計量套件加上「位置」或「樓層」。');
+            if (group.startsWith('level')) notes.push('「依樓層」照模型的樓層分：梁、板算在它所在的樓層。要看工地灌漿的分法（每層含上一層梁板、地梁與最低層板併入基礎），選「依施工階段」，數字與上方階段成本圖相同。');
+            if (group === 'stage') notes.push('施工階段：每一層 = 該層柱、牆 ＋ 上一層梁板；「基礎」= 筏基／基礎構件 ＋ 最低一層的梁板。磚、綠化、太陽能留在原樓層。');
+            if ((group.startsWith('level') || group === 'stage') && rows.some(r => r.label.startsWith('未分區'))) notes.push('「未分區」是檔案裡沒有樓層／位置資料的構件；Takeoff 匯出時可在計量套件加上「位置」或「樓層」。');
             if (showRebar && missingRatio) notes.push('有類型對不到鋼筋比，該部分鋼筋以 0 計（可按「調整欄位對照」補上）。');
             if (outputs.rebar && !hasRebar) notes.push('這個檔案沒有類型欄，算不了鋼筋。');
             if (showFw) notes.push(`模板：梁 = 長度 ×（底寬 ＋ 2 × (梁深 − 板厚 ${zoneRates.formwork.slab_thickness_cm} cm)），長度 = 體積 ÷ 斷面；柱 = 周長 × 高度；板 = 底面積（筏基只算四周側模）；RC 牆 = 兩面面積。${zoneRates.formwork.price_note}。`

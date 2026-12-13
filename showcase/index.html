@@ -359,10 +359,14 @@ const X = g3Cost(GLINES, RATES);
 // 階段成本：依施工順序（基礎 → 1F … → RF）逐層算，用同一套 g3Cost
 const lvOrder = x => /筏基|基礎/.test(x) ? -1000 : (m => !m ? 999 : m[1] ? -m[1] : m[2] ? +m[2] : 500)(String(x).match(/B(\d+)|(\d+)|R/i));
 const STAGES = (() => {
+  // 照工地灌漿分階段：一層 = 該層柱、牆 ＋ 上一層梁板；最低一層的梁板（地梁＋1F 板，有地下室時是 B 層）併入基礎
+  const FDN = /筏基|基礎|基腳|地梁|地樑|foundation|footing/i, isFdn = l => FDN.test(`${l.category || ''} ${l.type || ''} ${l.level || ''}`);
+  const levels = [...new Set(GLINES.filter(l => !isFdn(l)).map(l => String(l.level || '').trim()).filter(Boolean))].sort((a, b) => lvOrder(a) - lvOrder(b) || a.localeCompare(b));
   const g = {};
   for (const l of GLINES) {
     let lv = String(l.level || '').trim() || '未分區';
-    if (/樑|梁/.test(l.category || '') && /^(1F|1FL|FL1)$/i.test(lv)) lv = '基礎';   // 1F 的梁是筏基地梁
+    if (isFdn(l)) lv = '基礎';
+    else if (/樑|梁|板/.test(l.category || '') && levels.includes(lv)) { const i = levels.indexOf(lv); lv = i ? levels[i - 1] : '基礎'; }
     (g[lv] ??= []).push(l);
   }
   let acc = 0;
@@ -1377,7 +1381,7 @@ const CH = [
     return `
     ${eb(11, '階段成本｜依施工順序')}
     <h2>從基礎到屋頂，<br>每一層花多少</h2>
-    <p class="lead">把 G3 的數量依樓層拆開（筏基含基礎版與地梁），照<em>施工順序</em>排列，就知道每個階段要準備多少經費${top.level ? `；最高的是${top.level}，約 ${wan(top.sum)} 萬元` : ''}。</p>
+    <p class="lead">照工地灌漿的順序拆開：<em>每一層 = 該層柱、牆 ＋ 上一層梁板</em>（同一次灌漿），基礎含筏基、地梁與 1F 板，屋頂板算在最高樓層；照施工順序排列，就知道每個階段要準備多少經費${top.level ? `；最高的是${top.level}，約 ${wan(top.sum)} 萬元` : ''}。</p>
     <div class="rule"></div>
     <div class="bars">${STAGES.map(t => bar(t.level, t.sum, mx, wan(t.sum), t === top)).join('')}</div>
     <div class="legend"><span>單位 萬元</span></div>
