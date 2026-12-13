@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: '3.11'
 
-      - run: pip install openpyxl certifi cryptography
+      - run: pip install openpyxl certifi cryptography pypdf
 
       - run: python scripts/build_data.py
         env:

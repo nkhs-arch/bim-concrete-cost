@@ -9,6 +9,7 @@ BIM 混凝土成本自動估算：把 Forma Takeoff 匯出的體積 × 最新單
 
 單價（自動下載，皆為政府開放資料）：
   基準價：公共工程委員會「大宗資材之混凝土價格調查」各強度、各區域單價
+          （先抓工程會網站「大宗資材市場價格」每月 PDF 報表，抓不到再用開放資料 CSV；需要 pip install pypdf）
   調整：  主計總處「營造工程物價指數」水泥及其製品類指數，每月更新
   最新單價 = 基準價 × 最新月份指數 ÷ 基準價月份指數
 
@@ -60,6 +61,9 @@ PCC_PRICE_URL = PCC_FILE_URL + urllib.parse.quote("預拌混凝土.csv")
 PCC_HOST = urllib.parse.urlparse(PCC_FILE_URL).hostname
 PCC_HINT = "（GitHub 的主機在海外，工程會網站常連不上；在自己電腦執行一次 build_data.py 再上傳即可更新）"
 PCC_REBAR_URL = PCC_FILE_URL + urllib.parse.quote("鋼筋.csv")  # data.gov.tw/dataset/6820
+# 開放資料 CSV 常常好幾個月沒更新；工程會網站「大宗資材市場價格」(tec0404a) 每月都會放新的 PDF 報表，比 CSV 新很多
+PCC_API = "https://pcic.pcc.gov.tw/pwc-web/api/service/"
+PCC_REPORT_TYPES = ["B", "C"]  # B 預拌混凝土價格趨勢、C 鋼筋價格趨勢（網頁下拉選單的代碼）
 DGBAS_INDEX_URL = "https://ws.dgbas.gov.tw/001/Upload/461/relfile/11525/230553/pr0501a1m.xml"
 INDEX_ITEM = "水泥及其製品類"
 REBAR_INDEX_ITEM = "金屬製品類"
@@ -353,6 +357,94 @@ def download(url):
         return res.read()
 
 
+def post_json(url, body):
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST", headers={
+        "Content-Type": "application/json", "Accept": "application/json, */*",
+        "User-Agent": "Mozilla/5.0 (bim-concrete-cost)"})
+    with urllib.request.urlopen(req, timeout=60, context=ssl_context()) as res:
+        return res.read()
+
+
+def fetch_survey_reports():
+    """工程會網站「大宗資材市場價格」：回傳 {'concrete': (月份, PDF 文字), 'rebar': (月份, PDF 文字)}，各取最新一期。
+    流程同網頁：查詢清單 → getFileManual 拿 cipherId → adm-files/downloadFile 下載 PDF。"""
+    try:
+        from pypdf import PdfReader
+    except ImportError:
+        raise RuntimeError("沒有安裝 pypdf（pip install pypdf），讀不了工程會的 PDF 報表")
+    if PCC_HOST in unreachable_hosts:
+        raise ConnectionError(f"{PCC_HOST} 剛才已連線逾時，這次略過")
+    now = datetime.now(TW)
+    start = f"{now.year - 1}-{now.month:02d}-01T00:00:00.000Z"
+    end = f"{now.year}-{now.month:02d}-01T00:00:00.000Z"
+    body = {"tecPrice": PCC_REPORT_TYPES, "publicReportTypeList": PCC_REPORT_TYPES, "yearMonthStart": start, "yearMonthEnd": end}
+    try:
+        rows = json.loads(post_json(PCC_API + "tec-material-prices/tec0404/queryYearMonth?page=0&size=50", body))["content"]
+    except (urllib.error.URLError, TimeoutError) as e:
+        if isinstance(getattr(e, "reason", e), TimeoutError):
+            unreachable_hosts.add(PCC_HOST)
+            raise ConnectionError(f"連線 {PCC_HOST} 逾時") from e
+        raise
+    out = {}
+    for kind, name in (("concrete", "預拌混凝土"), ("rebar", "鋼筋")):
+        found = sorted((r for r in rows if name in (r.get("publicReportTypeName") or "")),
+                       key=lambda r: (r["year"], r["month"]), reverse=True)
+        if not found:
+            continue
+        r = found[0]
+        files = json.loads(download(PCC_API + f"tec-material-bias/getFileManual/{r['tecMaterialBiasId']}"))
+        pdf = post_json(PCC_API + "adm-files/downloadFile", {"id": files[0]["cipherId"]})
+        text = "\n".join(pg.extract_text(extraction_mode="layout") or "" for pg in PdfReader(io.BytesIO(pdf)).pages)
+        out[kind] = (f"{r['year']}-{r['month']:02d}", text)
+    return out
+
+
+REGIONS = ("北區", "中區", "南區", "花蓮", "台東")
+
+
+def parse_concrete_report(text, region):
+    """預拌混凝土價格調查 PDF：每個品項一組（北區、中區、南區、花蓮、台東各一行），品項名稱夾在這幾行中間。
+    以「北區」那一行切組，組內找 xxxkgf/cm2 當強度，取指定區域的價格。"""
+    groups, cur = [], None
+    for line in text.splitlines():
+        if re.search(r"北區\s+[\d,]+", line):
+            cur = {"text": "", "prices": {}}
+            groups.append(cur)
+        if cur is None:
+            continue
+        cur["text"] += line
+        m = re.search(r"(" + "|".join(REGIONS) + r")\s+([\d,]+)\s", line + " ")
+        if m:
+            cur["prices"][m.group(1)] = to_number(m.group(2))
+    prices = {}
+    for g in groups:
+        if "預拌混凝土材料費" not in g["text"] or region not in g["prices"]:
+            continue
+        grade = re.search(r"(\d{3})\s*kgf", g["text"])
+        if grade:
+            prices[grade.group(1)] = g["prices"][region]
+    return prices
+
+
+def parse_rebar_report(text, region, spec):
+    """鋼筋價格調查 PDF：一行一個品項「產品，鋼筋，SD420W，熱軋，D32mm， T 北區 中區 南區」。同規格取最細的。"""
+    header = next((l for l in text.splitlines() if "北區" in l and "中區" in l), "")
+    cols = [r for r in sorted(REGIONS, key=lambda r: header.find(r)) if header.find(r) >= 0]
+    found = []
+    for line in text.splitlines():
+        m = re.search(r"(產品，鋼筋，[^，]+，[^，]+，D(\d+)mm)，?\s+T\s+([\d,\s]+)", line)
+        if not m or f"，{spec}，" not in m.group(1) + "，" or region not in cols:
+            continue
+        nums = re.findall(r"[\d,]+", m.group(3))
+        i = cols.index(region)
+        if i < len(nums):
+            found.append((int(m.group(2)), m.group(1) + "，工地交貨", to_number(nums[i])))
+    if not found:
+        return None
+    _, item, price = min(found)
+    return item, price
+
+
 def roc_to_month(roc):
     """民國年月 11504 → 2025-04"""
     roc = roc.strip()
@@ -472,7 +564,34 @@ def load_price_data(region, rebar_spec):
         log("WARN", f"工程會價格下載失敗（{e}），改用上次的資料"
                     + (PCC_HINT if os.environ.get("GITHUB_ACTIONS") and PCC_HOST in str(e) else ""))
 
+    # 再看工程會網站的每月 PDF 報表，比開放資料新就用它
+    reports = {}
+    try:
+        reports = fetch_survey_reports()
+    except Exception as e:
+        log("WARN", f"工程會「大宗資材市場價格」報表下載失敗（{e}），沿用開放資料或上次的資料")
+    if "concrete" in reports:
+        period, text = reports["concrete"]
+        prices = parse_concrete_report(text, region)
+        if not prices.get("280"):
+            log("WARN", f"工程會 {period} 預拌混凝土報表讀不到{region} 280 kgf 價格，略過")
+        elif cache.get("region") == region and period < cache.get("base_period", ""):
+            log("PRICE", f"工程會報表最新 {period}，比目前的 {cache['base_period']} 舊，保留")
+        else:
+            cache.update({"region": region, "base_period": period, "base_prices": prices})
+            log("PRICE", f"工程會大宗資材報表（{period}・{region}）280 kgf = NT$ {prices['280']:,.0f}")
+
     rebar = cache.setdefault("rebar", {})
+    if "rebar" in reports:
+        period, text = reports["rebar"]
+        got = parse_rebar_report(text, region, rebar_spec)
+        if not got:
+            log("WARN", f"工程會 {period} 鋼筋報表讀不到{region} {rebar_spec}，略過")
+        elif rebar.get("region") == region and "base_price" in rebar and period < rebar.get("base_period", ""):
+            log("REBAR", f"工程會鋼筋報表最新 {period}，比目前的 {rebar['base_period']} 舊，保留")
+        else:
+            rebar.update({"region": region, "base_period": period, "item": got[0], "base_price": got[1]})
+            log("REBAR", f"工程會大宗資材報表（{period}・{region}）{got[0]} = NT$ {got[1]:,.0f} / T")
     try:
         period, item, price = fetch_rebar_base_price(region, rebar_spec)
         log("REBAR", f"工程會鋼筋基準價（{period}・{region}）{item} = NT$ {price:,.0f} / T")

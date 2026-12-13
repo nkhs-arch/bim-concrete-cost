@@ -7,6 +7,8 @@ set LOG=%LOCALAPPDATA%\bim-monthly-update.log
 cd /d "%~dp0.."
 echo ===== %date% %time% ===== >> "%LOG%"
 git pull --rebase --autostash origin main >> "%LOG%" 2>&1
+rem 讀工程會 PDF 報表要用 pypdf（沒有就裝，已經有就跳過）
+python -m pip install -q --disable-pip-version-check "pypdf>=4" >> "%LOG%" 2>&1
 python scripts\build_data.py >> "%LOG%" 2>&1
 if errorlevel 1 goto :eof
 git add data.json data/versions.json data/price_cache.json data/carbon_cache.json scripts/certs/ >> "%LOG%" 2>&1
